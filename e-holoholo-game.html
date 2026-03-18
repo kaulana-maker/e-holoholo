@@ -1,0 +1,2709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>E Holoholo! 🪸</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;           /* prevent iOS bounce/pull-to-refresh */
+    background: #000;
+    font-family: 'Georgia', serif;
+    user-select: none;                   /* prevent text selection on long press */
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;  /* remove grey tap flash on iOS */
+    -webkit-touch-callout: none;         /* disable callout on long press */
+  }
+  #gameCanvas { display: block; cursor: none; touch-action: none; }
+
+  /* ── Responsive UI: shrink score boxes on narrow/portrait screens ── */
+  @media (max-width: 600px), (orientation: portrait) {
+    .score-box { padding: 6px 10px !important; }
+    .score-box .label { font-size: 9px !important; letter-spacing: 0.5px !important; }
+    .score-box .value { font-size: 20px !important; }
+    .score-box .best { font-size: 10px !important; }
+    #pause-btn { width: 36px !important; height: 36px !important; font-size: 14px !important; }
+    #settings-btn { width: 36px !important; height: 36px !important; font-size: 14px !important; }
+    #ui { padding: 8px 10px !important; gap: 6px; }
+    #score-group { gap: 6px !important; }
+    /* Compress howto strip to 2 columns */
+    .howto-strip { gap: 8px; }
+    .howto-item { min-width: 140px; font-size: 12px; }
+    /* Smaller story text */
+    .story-block { font-size: 13px; }
+    #title-screen h1 { font-size: 24px; }
+    /* Pause/gameover cards fit narrow screens */
+    .pause-card, .gameover-card { padding: 22px 20px; }
+  }
+
+  /* Only stack instruction cards on very narrow phone screens, not on iPad portrait */
+  @media (max-width: 420px) {
+    .instruction-grid { flex-direction: column; align-items: center; }
+    .instr-card { width: 90%; max-width: 340px; }
+  }
+
+  /* ── Title screen: always scrollable, comfortable on any screen ── */
+  #title-screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: flex-start;
+    background: rgba(0,10,30,0.93); z-index: 20; text-align: center;
+    padding: env(safe-area-inset-top, 24px) 16px env(safe-area-inset-bottom, 32px);
+    padding-top: max(24px, env(safe-area-inset-top));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;       /* contain scroll to this element on iOS */
+  }
+  #ui {
+    position: absolute; top: 0; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; pointer-events: none;
+  }
+  #ui > * { pointer-events: none; }
+  #ui #pause-btn, #ui #settings-btn { pointer-events: all; }
+  #ui > div:last-child { pointer-events: all; }
+  .score-box {
+    background: rgba(0,30,60,0.7); border: 1.5px solid rgba(100,200,255,0.4);
+    border-radius: 12px; padding: 8px 16px; color: #fff;
+    backdrop-filter: blur(4px);
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  /* Score boxes — equal height by stretching to match the tallest */
+  #score-group {
+    display: flex; gap: 10px; align-items: stretch;
+  }
+
+  /* Pause and settings buttons — identical size */
+  #pause-btn, #settings-btn {
+    width: 44px !important; height: 44px !important;
+    font-size: 18px !important;
+  }
+  .score-box .value { font-size: 26px; font-weight: bold; color: #fff; line-height: 1.1; }
+  .score-box .best { font-size: 11px; color: #7dd3fc; }
+  #modal {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,10,30,0.82);
+    z-index: 10;
+  }
+  #modal.hidden { display: none; }
+  .modal-card {
+    background: rgba(0,30,70,0.95); border: 2px solid rgba(100,200,255,0.5);
+    border-radius: 20px; padding: 28px 36px; text-align: center;
+    color: #fff; max-width: 340px; width: 90%;
+  }
+  .modal-card h2 { font-size: 22px; color: #7dd3fc; margin-bottom: 8px; }
+  .modal-card p { font-size: 15px; color: #cce8ff; margin-bottom: 16px; line-height: 1.5; }
+  .modal-card .fish-name { font-size: 18px; color: #fbbf24; font-style: italic; margin-bottom: 4px; }
+  .modal-card .fish-fact { font-size: 13px; color: #bfdbfe; margin-bottom: 20px; }
+  .btn {
+    display: inline-block; margin: 6px; padding: 10px 22px;
+    border-radius: 30px; font-size: 15px; font-weight: bold;
+    cursor: pointer; pointer-events: all; border: none; transition: transform 0.1s;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn-primary { background: #0ea5e9; color: #fff; }
+  .btn-warning { background: #f59e0b; color: #fff; }
+  .btn-green { background: #22c55e; color: #fff; }
+  #title-screen h1 { font-size: 30px; color: #7dd3fc; margin-bottom: 4px; }
+  #title-screen .tagline { font-size: 13px; color: #90cdf4; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 12px; }
+
+  /* Story block */
+  .story-block {
+    max-width: 560px; background: rgba(0,25,60,0.7);
+    border: 1px solid rgba(100,200,255,0.25); border-radius: 16px;
+    padding: 14px 20px; margin-bottom: 18px;
+    font-size: 14px; color: #bfdbfe; line-height: 1.65; text-align: left;
+  }
+  .story-block strong { color: #fff; }
+  .story-block .story-headline {
+    font-size: 15px; font-weight: bold; color: #7dd3fc;
+    margin-bottom: 8px; text-align: center;
+  }
+
+  /* Instruction grid — cards stay side by side, wrap only when needed */
+  .instruction-grid {
+    display: flex; gap: 10px; justify-content: center;
+    flex-wrap: wrap;             /* allow wrapping for 5 cards */
+    width: 100%; max-width: 760px; margin-bottom: 18px;
+  }
+  .instr-card {
+    border-radius: 14px; padding: 12px 14px;
+    flex: 1; min-width: 150px;   /* shrink gracefully, never below 150px */
+    text-align: left; font-size: 13px; line-height: 1.5;
+  }
+  .instr-card.catch {
+    background: rgba(220,40,40,0.15); border: 1px solid rgba(248,113,113,0.4);
+  }
+  .instr-card.protect {
+    background: rgba(20,100,60,0.2); border: 1px solid rgba(74,222,128,0.35);
+  }
+  .instr-card.avoid {
+    background: rgba(100,80,0,0.2); border: 1px solid rgba(251,191,36,0.35);
+  }
+  .instr-card.bonus {
+    background: rgba(20,80,20,0.2); border: 1px solid rgba(74,222,128,0.5);
+  }
+  .instr-card .card-title {
+    font-size: 12px; font-weight: bold; letter-spacing: 1px;
+    text-transform: uppercase; margin-bottom: 8px; display: block;
+  }
+  .instr-card.catch .card-title  { color: #f87171; }
+  .instr-card.protect .card-title { color: #4ade80; }
+  .instr-card.avoid .card-title   { color: #fbbf24; }
+  .instr-card.bonus .card-title   { color: #4ade80; }
+  .instr-card ul { list-style: none; padding: 0; margin: 0; }
+  .instr-card ul li { font-style: italic; color: #e0f2fe; margin-bottom: 3px; font-size: 13px; }
+  .instr-card .card-rule {
+    margin-top: 8px; font-size: 12px; color: #93c5fd;
+    border-top: 1px solid rgba(255,255,255,0.1); padding-top: 7px;
+  }
+
+  /* How-to-play strip */
+  .howto-strip {
+    display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+    max-width: 580px; margin-bottom: 18px;
+  }
+  .howto-item {
+    background: rgba(0,25,60,0.65); border: 1px solid rgba(100,200,255,0.2);
+    border-radius: 12px; padding: 9px 14px; font-size: 13px; color: #bfdbfe;
+    text-align: left; min-width: 160px; flex: 1;
+  }
+  .howto-item .hi-icon { font-size: 18px; display: block; margin-bottom: 4px; }
+  .howto-item strong { color: #fff; }
+
+  #score-flash {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    font-size: 36px; font-weight: bold; color: #4ade80;
+    pointer-events: none; opacity: 0; transition: opacity 0.3s;
+    text-shadow: 0 0 10px rgba(74,222,128,0.8);
+  }
+  #score-flash.show { opacity: 1; }
+  #honu-warning {
+    position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(239,68,68,0.85); color: #fff; border-radius: 20px;
+    padding: 6px 20px; font-size: 14px; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  /* Catch info toast — bottom-left corner, unobtrusive */
+  #catch-toast {
+    position: absolute; bottom: 24px; left: 20px;
+    background: rgba(0,15,40,0.82);
+    border: 1px solid rgba(100,200,255,0.3);
+    border-radius: 14px; padding: 10px 16px;
+    max-width: 280px; pointer-events: none;
+    opacity: 0; transform: translateY(12px);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    backdrop-filter: blur(6px);
+  }
+  #catch-toast.show { opacity: 1; transform: translateY(0); }
+  #catch-toast .ct-name { font-size: 14px; font-weight: bold; margin-bottom: 3px; }
+  #catch-toast .ct-fact { font-size: 12px; color: #bfdbfe; line-height: 1.45; }
+
+  /* Event banner — slides down from top-center for challenge announcements */
+  #event-banner {
+    position: absolute; top: 72px; left: 50%; transform: translateX(-50%) translateY(-20px);
+    background: rgba(0,15,40,0.88);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 20px; padding: 8px 22px;
+    font-size: 15px; font-weight: bold; color: #fff;
+    pointer-events: none; opacity: 0; white-space: nowrap;
+    transition: opacity 0.4s ease, transform 0.4s ease;
+    backdrop-filter: blur(8px); z-index: 6;
+  }
+  #event-banner.show {
+    opacity: 1; transform: translateX(-50%) translateY(0);
+  }
+  #pause-btn {
+    width: 44px; height: 44px;
+    background: rgba(0,20,50,0.75);
+    border: 1px solid rgba(120,210,255,0.35);
+    border-radius: 50%; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    font-size: 18px; color: #fff;
+    backdrop-filter: blur(8px);
+    transition: background 0.15s, transform 0.1s;
+    pointer-events: all; flex-shrink: 0; align-self: center;
+  }
+  #pause-btn:hover { background: rgba(0,40,90,0.9); }
+  #pause-btn:active { transform: scale(0.92); }
+  #pause-btn.visible { display: flex; }
+
+  /* Pause / Game-over screen */
+  #pause-screen {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,8,24,0.88);
+    z-index: 15;
+  }
+  #pause-screen.hidden { display: none; }
+  .pause-card {
+    background: rgba(0,25,60,0.97);
+    border: 1.5px solid rgba(120,210,255,0.45);
+    border-radius: 22px; padding: 32px 40px;
+    text-align: center; color: #fff;
+    max-width: 340px; width: 92%;
+  }
+  .pause-card h2 { font-size: 24px; color: #7dd3fc; margin-bottom: 20px; }
+  .pause-card .stat-row {
+    display: flex; justify-content: space-between;
+    background: rgba(255,255,255,0.05);
+    border-radius: 10px; padding: 10px 16px;
+    margin-bottom: 10px; font-size: 15px;
+  }
+  .pause-card .stat-row .s-label { color: #90cdf4; }
+  .pause-card .stat-row .s-value { font-weight: bold; color: #fff; }
+  .pause-card .top-score-row .s-value { color: #fbbf24; }
+  .pause-card .btn-group { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Top-score badge on title screen */
+  #title-top-score {
+    font-size: 14px; color: #fbbf24;
+    margin-bottom: 18px;
+    background: rgba(0,25,60,0.7);
+    border: 1px solid rgba(251,191,36,0.3);
+    border-radius: 20px; padding: 6px 18px;
+    display: inline-block;
+  }
+
+  /* How to Play and Back buttons */
+  .btn-how {
+    background: rgba(0,40,90,0.8);
+    border: 1.5px solid rgba(120,210,255,0.45);
+    color: #7dd3fc; font-size: 16px;
+    padding: 14px 28px;
+  }
+  .btn-how:hover { background: rgba(0,60,120,0.9); }
+  .btn-back {
+    background: rgba(0,40,90,0.8);
+    border: 1.5px solid rgba(120,210,255,0.35);
+    color: #7dd3fc; font-size: 15px;
+    padding: 11px 28px; margin-top: 8px;
+  }
+  .btn-back:hover { background: rgba(0,60,120,0.9); }
+
+  /* Settings button in game UI */
+  #settings-btn {
+    width: 44px; height: 44px;
+    background: rgba(0,20,50,0.75);
+    border: 1px solid rgba(120,210,255,0.35);
+    border-radius: 50%; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    font-size: 18px; color: #fff;
+    backdrop-filter: blur(8px);
+    transition: background 0.15s, transform 0.1s;
+    pointer-events: all; flex-shrink: 0; align-self: center;
+  }
+  #settings-btn:hover { background: rgba(0,40,90,0.9); }
+  #settings-btn:active { transform: scale(0.92); }
+  #settings-btn.visible { display: flex; }
+
+  /* Settings panel */
+  #settings-screen {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,8,24,0.88); z-index: 16;
+  }
+  #settings-screen.hidden { display: none; }
+  .settings-card {
+    background: rgba(0,25,60,0.97);
+    border: 1.5px solid rgba(120,210,255,0.45);
+    border-radius: 22px; padding: 28px 36px;
+    color: #fff; max-width: 360px; width: 92%;
+  }
+  .settings-card h2 { font-size: 22px; color: #7dd3fc; margin-bottom: 20px; text-align: center; }
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .setting-row:last-of-type { border-bottom: none; }
+  .setting-label { font-size: 14px; color: #cce8ff; }
+  .setting-label .setting-sub { font-size: 11px; color: #7dd3fc; display: block; margin-top: 2px; }
+  /* Toggle switch */
+  .toggle { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .toggle-track {
+    position: absolute; inset: 0; cursor: pointer;
+    background: rgba(255,255,255,0.15); border-radius: 24px;
+    transition: background 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: #0ea5e9; }
+  .toggle-thumb {
+    position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; transition: transform 0.2s;
+    pointer-events: none;
+  }
+  .toggle input:checked ~ .toggle-thumb { transform: translateX(20px); }
+  .settings-card .btn-group { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* How-to-play screen */
+  #howto-screen {
+    position: absolute; inset: 0;
+    display: flex; align-items: flex-start; justify-content: center;
+    background: rgba(0,10,30,0.96); z-index: 21;
+    overflow-y: auto; overscroll-behavior-y: contain;
+    padding: max(24px, env(safe-area-inset-top)) 16px 32px;
+  }
+  #howto-screen.hidden { display: none; }
+  .howto-screen-inner {
+    display: flex; flex-direction: column; align-items: center;
+    text-align: center; width: 100%; max-width: 740px;
+  }
+  .howto-screen-inner h2 {
+    font-size: 26px; color: #7dd3fc;
+    margin-bottom: 20px; margin-top: 4px;
+  }
+
+  @media (max-width: 600px), (orientation: portrait) {
+    .howto-screen-inner h2 { font-size: 22px; }
+  }
+
+
+  /* Screen flash when a life is lost */
+  #life-flash {
+    position: absolute; inset: 0; pointer-events: none;
+    background: rgba(220,30,30,0); z-index: 8;
+    transition: background 0.1s;
+  }
+  #life-flash.show { background: rgba(220,30,30,0.35); }
+
+  /* Game-over screen */
+  #gameover-screen {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,5,18,0.92); z-index: 18;
+  }
+  #gameover-screen.hidden { display: none; }
+  .gameover-card {
+    background: rgba(10,0,30,0.97);
+    border: 2px solid rgba(220,60,60,0.6);
+    border-radius: 22px; padding: 32px 40px;
+    text-align: center; color: #fff;
+    max-width: 360px; width: 92%;
+  }
+  .gameover-card h2 { font-size: 28px; color: #f87171; margin-bottom: 6px; }
+  .gameover-card .go-sub { font-size: 14px; color: #fca5a5; margin-bottom: 22px; }
+  .gameover-card .stat-row {
+    display: flex; justify-content: space-between;
+    background: rgba(255,255,255,0.05);
+    border-radius: 10px; padding: 10px 16px;
+    margin-bottom: 10px; font-size: 15px;
+  }
+  .gameover-card .stat-row .s-label { color: #fca5a5; }
+  .gameover-card .stat-row .s-value { font-weight: bold; color: #fff; }
+  .gameover-card .top-score-row .s-value { color: #fbbf24; }
+  .gameover-card .btn-group { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui">
+  <div id="score-group">
+    <div class="score-box">
+      <div class="label">Invasive fish caught</div>
+      <div class="value" id="scoreDisplay">0</div>
+      <div class="best" id="bestDisplay">Best: 0</div>
+    </div>
+    <div class="score-box" style="text-align:center;">
+      <div class="label">Speed level</div>
+      <div class="value" id="levelDisplay">1</div>
+      <div class="best" id="nextLevelDisplay">Next: 10 fish</div>
+    </div>
+    <div class="score-box" style="text-align:center;">
+      <div class="label">Lives</div>
+      <div class="value" id="livesDisplay">🐠🐠🐠</div>
+      <div class="best" id="escapedDisplay">Escaped: 0/5</div>
+    </div>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <button id="pause-btn" onclick="pauseGame()" title="Pause">⏸</button>
+    <button id="settings-btn" onclick="openSettings()" title="Settings">⚙️</button>
+  </div>
+</div>
+
+<div id="life-flash"></div>
+
+<div id="event-banner"></div>
+<div id="score-flash">+1</div>
+<div id="speedup-flash" style="position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);font-size:28px;font-weight:bold;color:#fbbf24;pointer-events:none;opacity:0;transition:opacity 0.3s;text-shadow:0 0 16px rgba(251,191,36,0.9);">🌊 They're swimming faster!</div>
+<div id="honu-warning">🐢 Careful — that's a honu! Leave it be!</div>
+
+<div id="catch-toast">
+  <div class="ct-name" id="ct-name"></div>
+  <div class="ct-fact" id="ct-fact"></div>
+</div>
+
+<!-- Pause / end screen -->
+<div id="pause-screen" class="hidden">
+  <div class="pause-card">
+    <h2 id="pause-title">⏸ Paused</h2>
+    <div class="stat-row">
+      <span class="s-label">This game</span>
+      <span class="s-value" id="pause-score">0</span>
+    </div>
+    <div class="stat-row">
+      <span class="s-label">Lives remaining</span>
+      <span class="s-value" id="pause-lives">🐠🐠🐠</span>
+    </div>
+    <div class="stat-row top-score-row">
+      <span class="s-label">🏆 All-time best</span>
+      <span class="s-value" id="pause-top">0</span>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-primary" id="resume-btn" onclick="resumeGame()">▶ Resume</button>
+      <button class="btn btn-warning" onclick="restartGame()">↺ New game</button>
+      <button class="btn" style="background:rgba(255,255,255,0.1);color:#bfdbfe;" onclick="quitToTitle()">⏹ Quit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Game over screen -->
+<div id="gameover-screen" class="hidden">
+  <div class="gameover-card">
+    <h2>Auē nō hoʻi!</h2>
+    <p class="go-sub">Too many invasive fish escaped the reef!</p>
+    <div class="stat-row">
+      <span class="s-label">Final score</span>
+      <span class="s-value" id="go-score">0</span>
+    </div>
+    <div class="stat-row top-score-row">
+      <span class="s-label">🏆 All-time best</span>
+      <span class="s-value" id="go-top">0</span>
+    </div>
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="restartGame()">↺ Try again</button>
+      <button class="btn" style="background:rgba(255,255,255,0.1);color:#bfdbfe;" onclick="quitToTitle()">🏠 Return Home</button>
+    </div>
+  </div>
+</div>
+
+<div id="title-screen">
+
+  <h1>🪸 E Holoholo! 🪸</h1>
+  <p class="tagline">Protect Hawaiʻi's Reef</p>
+  <div id="title-top-score">🏆 All-time best: <strong id="title-top-display">0</strong></div>
+
+  <!-- Story / mission -->
+  <div class="story-block">
+    <p class="story-headline">🌊 E Mālama i ke Kai 🌊</p>
+    <p>Hawaiʻi's reefs are home to hundreds of species found nowhere else on Earth. But today, that home is under threat. Invasive species like the <strong>Roi</strong>, <strong>Taʻape</strong>, and <strong>Toʻau</strong> were introduced to Hawaiʻi's oceans, and with no natural predators, they have overwhelmed the ecosystem — competing with native fish species that have lived here for generations.</p>
+    <p style="margin-top:10px;"><strong>Your Kuleana</strong></p>
+    <p style="margin-top:4px;">You are the <strong>Kahu Mālama Kai</strong>. It is your kuleana to take action and remove the invasive fish in order to restore the reef and help the native fish thrive.</p>
+    <p style="margin-top:10px; font-style:italic; color:#7dd3fc;">When we take care of the ocean, the ocean takes care of us. E mālama i ke kai.</p>
+  </div>
+
+  <button class="btn btn-how" onclick="showHowToPlay()" style="font-size:13px;padding:8px 22px;margin-bottom:10px;">📖 How to Play</button>
+  <div>
+    <button class="btn btn-primary" onclick="startGame()" style="font-size:18px;padding:14px 40px;">E Holoholo! 🤿</button>
+  </div>
+
+</div>
+
+<!-- How to Play screen -->
+<div id="howto-screen" class="hidden">
+
+  <div class="howto-screen-inner">
+    <h2>📖 How to Play</h2>
+
+    <!-- Instruction cards -->
+    <div class="instruction-grid">
+      <div class="instr-card catch">
+        <span class="card-title">🎣 Catch these — invasive fish</span>
+        <ul>
+          <li>Roi <span style="color:#94a3b8">(peacock grouper)</span></li>
+          <li>Taʻape <span style="color:#94a3b8">(bluestripe snapper)</span></li>
+          <li>Toʻau <span style="color:#94a3b8">(blacktail snapper)</span></li>
+        </ul>
+        <p class="card-rule">They glow red and are labeled <em>INVASIVE</em>. Tap them to catch them before they swim away! Every 5 that escape costs you a life.</p>
+      </div>
+
+      <div class="instr-card protect">
+        <span class="card-title">🛡 Protect these — native fish</span>
+        <ul>
+          <li>ʻUhu <span style="color:#94a3b8">(parrotfish)</span></li>
+          <li>Āholehole <span style="color:#94a3b8">(Hawaiian flagtail)</span></li>
+          <li>Kūmū <span style="color:#94a3b8">(whitesaddle goatfish)</span></li>
+          <li>Nenue <span style="color:#94a3b8">(rudderfish)</span></li>
+          <li>ʻAmaʻama <span style="color:#94a3b8">(mullet)</span></li>
+        </ul>
+        <p class="card-rule">Native fish have soft white labels. If you catch one by mistake, you can throw it back — or lose a point if you keep it.</p>
+      </div>
+
+      <div class="instr-card avoid">
+        <span class="card-title">⚠️ Avoid these — reef creatures</span>
+        <ul>
+          <li>🐢 Honu <span style="color:#94a3b8">(Hawaiian sea turtle)</span></li>
+          <li>🐙 Heʻe <span style="color:#94a3b8">(octopus)</span></li>
+          <li>🦈 Manō <span style="color:#94a3b8">(shark)</span></li>
+          <li>🪼 Pololia <span style="color:#94a3b8">(jellyfish — level 5+)</span></li>
+          <li>🐟 Hāhālua <span style="color:#94a3b8">(manta ray — level 10+)</span></li>
+          <li>🐬 Naiʻa <span style="color:#94a3b8">(dolphin — level 20+)</span></li>
+        </ul>
+        <p class="card-rule">These creatures belong in the reef. Don't tap them — they get in your way and more appear as levels increase!</p>
+      </div>
+    </div>
+
+    <!-- How-to strip -->
+    <div class="howto-strip">
+      <div class="howto-item">
+        <span class="hi-icon">👆</span>
+        <strong>Tap to catch</strong><br>Tap any fish with your finger or mouse to cast your net.
+      </div>
+      <div class="howto-item">
+        <span class="hi-icon">💔</span>
+        <strong>3 lives</strong><br>Every 5 invasive fish that escape the reef, you lose a life.
+        <br><br>🦀 <strong>Pāpaʻi tip:</strong> A crab scuttles along the bottom every ~30 seconds. Tap it quickly to restore a life!
+      </div>
+      <div class="howto-item">
+        <span class="hi-icon">🌊</span>
+        <strong>Rising difficulty</strong><br>Every 10 catches, fish swim faster and more creatures crowd the reef.
+      </div>
+      <div class="howto-item">
+        <span class="hi-icon">🫥</span>
+        <strong>Watch for camouflage!</strong><br>Every 20 catches, invasive fish lose their glow for 8 seconds. Stay sharp!
+      </div>
+    </div>
+
+    <button class="btn btn-back" onclick="hideHowToPlay()">← Back</button>
+  </div>
+
+</div>
+
+<!-- Settings screen -->
+<div id="settings-screen" class="hidden">
+  <div class="settings-card">
+    <h2>⚙️ Settings</h2>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Fish name labels
+        <span class="setting-sub">Show the name above each fish</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="setting-labels" checked onchange="applySetting('labels', this.checked)">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Catch info box
+        <span class="setting-sub">Show fish facts when you catch something</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="setting-toast" checked onchange="applySetting('toast', this.checked)">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Event banners
+        <span class="setting-sub">Show alerts like "They're swimming faster!"</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="setting-banners" checked onchange="applySetting('banners', this.checked)">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-label">
+        Screen flash on life lost
+        <span class="setting-sub">Red flash when an invasive fish escapes</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="setting-flash" checked onchange="applySetting('flash', this.checked)">
+        <div class="toggle-track"></div>
+        <div class="toggle-thumb"></div>
+      </label>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-primary" onclick="closeSettings()">▶ Resume</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal" class="hidden">
+  <div class="modal-card" id="modalCard"></div>
+</div>
+
+<script>
+// ─── HAWAIIAN FISH NAMES (exact spellings) ───────────────────────────────────
+// Native:   ʻUhu, Āholehole, Kūmū, Nenue, ʻAmaʻama
+// Invasive: Roi, Taʻape, Toʻau
+// Avoid:    Honu (sea turtle)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+// ── Responsive canvas sizing ──────────────────────────────────────────────────
+// Uses devicePixelRatio for crisp rendering on retina/HiDPI iPad screens.
+// A global scale factor lets drawing code adjust sizes for portrait vs landscape.
+let canvasScale = 1;
+
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+
+  // Set the canvas backing store to physical pixels for sharp rendering
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);  // scale all drawing by dpr
+
+  // Scale factor: portrait screens are narrower so shrink fish/creature sizes
+  const isPortrait = H > W;
+  canvasScale = isPortrait ? Math.max(0.6, W / 768) : Math.min(1, W / 1024);
+}
+
+// Helper: apply canvasScale to a base size value
+
+resize();
+// Listen for both resize and orientation change events
+window.addEventListener('resize', () => { resize(); if (gameRunning) initScene(); });
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => { resize(); if (gameRunning) initScene(); }, 120);
+});
+
+let score = 0, best = 0, gameRunning = false, gamePaused = false;
+let lives = 3, escapedCount = 0;   // lives system
+let mouseX = -200, mouseY = -200;
+let netAnimating = false, netAnim = 0;
+let tapBubbles = [];   // particles for miss-tap bubble burst
+
+// Top score persists across sessions via localStorage
+const TOP_SCORE_KEY = 'waiOla_topScore';
+let topScore = parseInt(localStorage.getItem(TOP_SCORE_KEY) || '0', 10);
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+const SETTINGS_KEY = 'waiOla_settings';
+let settings = {
+  labels:  true,
+  toast:   true,
+  banners: true,
+  flash:   true,
+};
+try {
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  Object.assign(settings, saved);
+} catch(e) {}
+
+function applySetting(key, val) {
+  settings[key] = val;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  if (key === 'toast' && !val) document.getElementById('catch-toast').classList.remove('show');
+  if (key === 'banners' && !val) document.getElementById('event-banner').classList.remove('show');
+}
+
+function openSettings() {
+  gamePaused = true;
+  ['labels','toast','banners','flash'].forEach(k => {
+    const el = document.getElementById('setting-' + k);
+    if (el) el.checked = settings[k];
+  });
+  document.getElementById('settings-screen').classList.remove('hidden');
+}
+
+function closeSettings() {
+  gamePaused = false;
+  document.getElementById('settings-screen').classList.add('hidden');
+}
+
+
+// Speed progression: every 5 catches adds 8% speed, no cap — the ocean gets relentless!
+function speedMultiplier() {
+  const level = Math.floor(score / 10);
+  // +8% every 5 score (half-level), so every full level = +16%
+  const halfLevel = Math.floor(score / 5);
+  return 1 + halfLevel * 0.08;
+}
+
+// ── CHALLENGE 1: Camouflage rounds ────────────────────────────────────────────
+// Every 20 catches, invasive fish lose their glow/label for 8 seconds.
+let camoActive = false;
+let camoTimeout = null;
+function checkCamoTrigger(newScore) {
+  if (newScore > 0 && newScore % 20 === 0 && !camoActive) {
+    camoActive = true;
+    showEventBanner('🫥 Camouflage! Can you still spot them?', '#a78bfa');
+    clearTimeout(camoTimeout);
+    camoTimeout = setTimeout(() => {
+      camoActive = false;
+      showEventBanner('👁 They\'re glowing again — catch them!', '#4ade80');
+    }, 8000);
+  }
+}
+
+// ── CHALLENGE 2: Honu charges ────────────────────────────────────────────────
+// Honu speed and vertical weave increase with level.
+function honuSpeedForLevel() {
+  const level = Math.floor(score / 10);
+  return 0.38 + level * 0.08; // starts slow, ramps up meaningfully
+}
+
+// ── CHALLENGE 3: Schooling ────────────────────────────────────────────────────
+// Nenue spawn in tight groups of 3. They share a baseY and swim in formation.
+function spawnNenueSchool() {
+  const leaderY = 90 + Math.random() * (H - 220);
+  const offsets = [-28, 0, 28]; // vertical offsets from the leader
+  offsets.forEach((yOff, i) => {
+    fish.push({
+      type: 'nenue',
+      x: -80 - i * 40,               // stagger entry so they look like a school
+      y: leaderY + yOff,
+      baseSpeed: .32 + Math.random() * .18,
+      wobble: Math.random() * Math.PI * 2,
+      wobbleSpeed: .012,              // same wobble speed keeps school in sync
+      amplitude: 8,                   // tight, low amplitude
+      baseY: leaderY + yOff,
+      tailWag: Math.random() * Math.PI * 2,
+      alpha: 1, caught: false,
+      schoolMember: true
+    });
+  });
+}
+
+// ── CHALLENGE 4: Depth zones ──────────────────────────────────────────────────
+// Shallow zone: top 38% of water. Deep zone: bottom 38%.
+// At level 3+, invasive fish prefer the deep zone where visibility is reduced.
+function depthZoneForFish(sp) {
+  const level = Math.floor(score / 10);
+  if (sp.invasive && level >= 3) {
+    // Deep zone: y between 58%–88% of H
+    return (H * 0.58) + Math.random() * (H * 0.30);
+  }
+  // Native fish and early levels: full water column
+  return 80 + Math.random() * (H - 200);
+}
+
+// Darkness overlay for the deep zone (drawn after floor, before fish)
+function drawDepthZone() {
+  const level = Math.floor(score / 10);
+  if (level < 3) return; // no depth effect in early game
+  const opacity = Math.min(0.38, (level - 2) * 0.06); // ramps in gradually
+  const grad = ctx.createLinearGradient(0, H * 0.45, 0, H * 0.85);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, `rgba(0,0,20,${opacity})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, H * 0.45, W, H * 0.55);
+}
+
+// ── Event banner (non-blocking, slides in at top-center) ─────────────────────
+let eventBannerTimeout;
+function showEventBanner(msg, color) {
+  if (!settings.banners) return;
+  const el = document.getElementById('event-banner');
+  el.textContent = msg;
+  el.style.color = color || '#fff';
+  el.style.borderColor = (color || '#fff').replace(')', ',0.35)').replace('rgb', 'rgba');
+  el.classList.add('show');
+  clearTimeout(eventBannerTimeout);
+  eventBannerTimeout = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ── LIVES SYSTEM ──────────────────────────────────────────────────────────────
+// Every 5 invasive fish that escape the right edge = lose a life.
+// 3 lives total. Losing all 3 ends the game.
+
+function renderLives() {
+  const full = '🐠', empty = '🩶';
+  document.getElementById('livesDisplay').textContent =
+    full.repeat(lives) + empty.repeat(Math.max(0, 3 - lives));
+  document.getElementById('escapedDisplay').textContent =
+    `Escaped: ${escapedCount % 5}/5`;
+}
+
+function invasiveFishEscaped() {
+  escapedCount++;
+  renderLives();
+  if (escapedCount % 5 === 0) {
+    lives = Math.max(0, lives - 1);
+    renderLives();
+    flashLifeLost();
+    showEventBanner(lives > 0 ? `💔 A life lost! ${lives} left!` : '💀 Last life gone!', '#f87171');
+    if (lives <= 0) {
+      setTimeout(triggerGameOver, 900);
+    }
+  }
+}
+
+let lifeFlashTimeout;
+function flashLifeLost() {
+  if (!settings.flash) return;
+  const el = document.getElementById('life-flash');
+  el.classList.add('show');
+  clearTimeout(lifeFlashTimeout);
+  lifeFlashTimeout = setTimeout(() => el.classList.remove('show'), 400);
+}
+
+function triggerGameOver() {
+  gameRunning = false;
+  document.getElementById('go-score').textContent = score;
+  document.getElementById('go-top').textContent = topScore;
+  document.getElementById('pause-btn').classList.remove('visible');
+  document.getElementById('settings-btn').classList.remove('visible');
+  document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+// ── HEʻE (OCTOPUS) ────────────────────────────────────────────────────────────
+function drawHee(h) {
+  if (!h) return;
+  h.wobble += h.wobbleSpeed * dt;
+  h.tentacleWag += 0.07 * dt;
+  h.dartTimer += dt;
+  // Occasionally dart upward then settle back
+  if (h.dartTimer > 180 + Math.random() * 120) {
+    h.dartUp = !h.dartUp;
+    h.dartTimer = 0;
+    h.baseY = h.dartUp ? H * 0.4 + Math.random() * H * 0.3 : H - 90;
+  }
+  h.y += (h.baseY - h.y) * 0.04 * dt;
+  if (h.x > W + 100) { h.x = -80; h.baseY = H - 90; h.dartUp = false; }
+  h.x += h.speed * dt;
+
+  const sz = h.size;
+  ctx.save(); ctx.translate(h.x, h.y); ctx.scale(canvasScale, canvasScale); ctx.globalAlpha = h.alpha;
+
+  // Mantle (body)
+  const mg = ctx.createRadialGradient(0, -sz * 0.2, sz * 0.1, 0, 0, sz * 0.9);
+  mg.addColorStop(0, '#c05090'); mg.addColorStop(0.6, '#8b2060'); mg.addColorStop(1, '#5a1040');
+  ctx.beginPath(); ctx.ellipse(0, -sz * 0.15, sz * 0.55, sz * 0.75, 0, 0, Math.PI * 2);
+  ctx.fillStyle = mg; ctx.fill();
+
+  // Eyes
+  [-sz * 0.22, sz * 0.22].forEach(ex => {
+    ctx.beginPath(); ctx.ellipse(ex, -sz * 0.3, sz * 0.14, sz * 0.12, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex + sz * 0.02, -sz * 0.3, sz * 0.08, sz * 0.08, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#1a0a20'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(ex + sz * 0.04, -sz * 0.33, sz * 0.03, sz * 0.03, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+  });
+
+  // Tentacles (8 of them, wavy)
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI - Math.PI * 0.1;
+    const waveOffset = Math.sin(h.tentacleWag + i * 0.8) * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * sz * 0.4, sz * 0.4);
+    ctx.bezierCurveTo(
+      Math.cos(angle + waveOffset) * sz * 0.7, sz * 0.85,
+      Math.cos(angle + waveOffset * 1.5) * sz * 0.9, sz * 1.3,
+      Math.cos(angle + waveOffset * 2) * sz * 0.6, sz * 1.7
+    );
+    ctx.strokeStyle = '#9b3070'; ctx.lineWidth = sz * 0.13; ctx.lineCap = 'round'; ctx.stroke();
+    // Sucker dots
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle + waveOffset) * sz * 0.65, sz * 1.0, sz * 0.055, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,180,220,0.7)'; ctx.fill();
+  }
+
+  // Name label
+  if (settings.labels) {
+    ctx.font = `bold 11px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillText("Heʻe", 1, -sz * 1.1);
+    ctx.fillStyle = 'rgba(255,180,230,0.95)'; ctx.fillText("Heʻe", 0, -sz * 1.12);
+  }
+  ctx.restore();
+}
+
+// ── MANŌ (SHARK) ──────────────────────────────────────────────────────────────
+function drawMano(m) {
+  if (!m) return;
+  m.wobble += m.wobbleSpeed * dt;
+  m.tailWag += 0.06 * dt;
+  m.y = m.baseY + Math.sin(m.wobble) * m.amplitude;
+  if (m.x > W + 250) { m.x = -200; m.baseY = 100 + Math.random() * (H - 250); }
+  m.x += m.speed * dt;
+
+  const sz = m.size;
+  ctx.save(); ctx.translate(m.x, m.y); ctx.scale(canvasScale, canvasScale); ctx.globalAlpha = m.alpha;
+
+  // Body gradient — dark grey-blue top, pale belly
+  const bg = ctx.createLinearGradient(0, -sz * 0.35, 0, sz * 0.35);
+  bg.addColorStop(0, '#3a4a5a'); bg.addColorStop(0.55, '#6a7a8a'); bg.addColorStop(1, '#d0d8e0');
+  ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.28, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bg; ctx.fill();
+
+  // Tail — wagging forked caudal fin
+  ctx.save(); ctx.rotate(Math.sin(m.tailWag) * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.9, 0);
+  ctx.bezierCurveTo(-sz * 1.05, -sz * 0.08, -sz * 1.35, -sz * 0.38, -sz * 1.5, -sz * 0.42);
+  ctx.bezierCurveTo(-sz * 1.3, -sz * 0.05, -sz * 1.1, 0, -sz * 0.9, 0);
+  ctx.bezierCurveTo(-sz * 1.1, 0, -sz * 1.3, sz * 0.05, -sz * 1.5, sz * 0.42);
+  ctx.bezierCurveTo(-sz * 1.35, sz * 0.38, -sz * 1.05, sz * 0.08, -sz * 0.9, 0);
+  ctx.fillStyle = '#3a4a5a'; ctx.fill();
+  ctx.restore();
+
+  // Dorsal fin (iconic shark fin)
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.1, -sz * 0.28);
+  ctx.lineTo(sz * 0.15, -sz * 0.75);
+  ctx.lineTo(sz * 0.38, -sz * 0.28);
+  ctx.closePath(); ctx.fillStyle = '#2e3d4d'; ctx.fill();
+
+  // Pectoral fins
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.1, sz * 0.1);
+  ctx.bezierCurveTo(sz * 0.3, sz * 0.32, sz * 0.65, sz * 0.55, sz * 0.6, sz * 0.18);
+  ctx.bezierCurveTo(sz * 0.5, sz * 0.05, sz * 0.25, sz * 0.0, sz * 0.1, sz * 0.1);
+  ctx.fillStyle = '#3a4a5a'; ctx.fill();
+
+  // Eye
+  ctx.beginPath(); ctx.ellipse(sz * 0.6, -sz * 0.07, sz * 0.07, sz * 0.07, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a2a'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(sz * 0.62, -sz * 0.09, sz * 0.025, sz * 0.025, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+
+  // Mouth — slightly open
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.88, sz * 0.04);
+  ctx.quadraticCurveTo(sz * 1.02, sz * 0.01, sz * 0.88, -sz * 0.04);
+  ctx.strokeStyle = '#1a1a2a'; ctx.lineWidth = sz * 0.04; ctx.stroke();
+
+  // Name label
+  if (settings.labels) {
+    ctx.font = `bold 12px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillText('Manō', 1, -sz * 0.88);
+    ctx.fillStyle = 'rgba(180,210,240,0.95)'; ctx.fillText('Manō', 0, -sz * 0.9);
+  }
+  ctx.restore();
+}
+
+const SPECIES = {
+  // ── INVASIVE ──────────────────────────────────────────────────────────────
+  roi: {
+    hawaiian: 'Roi', invasive: true, size: 46,
+    fact: 'Peacock grouper — released in 1956. A single Roi can eat over 50 native reef fish!',
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(-sz*.1, 0, sz*.1, 0, 0, sz*1.1);
+      g.addColorStop(0,'#c8a46e'); g.addColorStop(.5,'#8B6840'); g.addColorStop(1,'#5c4020');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.48,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      for (let i=0; i<14; i++) {
+        const sx=(-sz*.6)+(i%7)*sz*.22, sy=i<7?-sz*.22:sz*.1;
+        ctx.beginPath(); ctx.arc(sx,sy,sz*.09,0,Math.PI*2); ctx.fillStyle='rgba(20,10,0,.55)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx,sy,sz*.05,0,Math.PI*2); ctx.fillStyle='rgba(180,140,60,.8)'; ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(sz*.6,-sz*.1,sz*.13,0,Math.PI*2); ctx.fillStyle='#e05020'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.62,-sz*.1,sz*.08,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.65,-sz*.13,sz*.03,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.9)'; ctx.fill();
+    }
+  },
+  tape: {
+    hawaiian: 'Taʻape', invasive: true, size: 36,
+    fact: 'Bluestripe snapper — brought to Hawaiʻi in 1958. It now crowds out native fish for food and space.',
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(-sz*.1,-sz*.1,sz*.05,0,0,sz);
+      g.addColorStop(0,'#ffe066'); g.addColorStop(.6,'#e8b800'); g.addColorStop(1,'#b08000');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.42,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.42,0,0,Math.PI*2); ctx.clip();
+      [[-sz*.35,-sz*.31,sz*1.85,sz*.1],[-sz*.35,-sz*.12,sz*1.85,sz*.08],
+       [-sz*.35,sz*.06,sz*1.85,sz*.09],[-sz*.35,sz*.22,sz*1.85,sz*.08]].forEach(([x,y,w,h])=>{
+        ctx.beginPath(); ctx.rect(x,y,w,h); ctx.fillStyle='rgba(30,100,220,.75)'; ctx.fill();
+      }); ctx.restore();
+      ctx.beginPath(); ctx.arc(sz*.62,-sz*.08,sz*.11,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.64,-sz*.08,sz*.07,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.67,-sz*.11,sz*.025,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+    }
+  },
+  toau: {
+    hawaiian: 'Toʻau', invasive: true, size: 34,
+    fact: "Blacktail snapper — also released in 1958. It has no natural predators in Hawaiʻi and competes with native fish.",
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(0,-sz*.1,sz*.05,0,0,sz);
+      g.addColorStop(0,'#f09060'); g.addColorStop(.5,'#d05030'); g.addColorStop(1,'#8a2010');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.43,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.43,0,0,Math.PI*2); ctx.clip();
+      ctx.beginPath(); ctx.rect(-sz,-sz*.44,sz*.38,sz*.88); ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0,sz*.12,sz*.75,sz*.25,0,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(sz*.61,-sz*.09,sz*.11,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.63,-sz*.09,sz*.07,0,Math.PI*2); ctx.fillStyle='#0a0a0a'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.66,-sz*.12,sz*.025,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+    }
+  },
+  // ── NATIVE ────────────────────────────────────────────────────────────────
+  uhu: {
+    hawaiian: 'ʻUhu', invasive: false, size: 50,
+    fact: "Parrotfish scrape algae off coral with their beak-like teeth — the sand they poop out is what makes Hawaiʻi's beaches white!",
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(-sz*.1,-sz*.1,sz*.1,0,0,sz*1.1);
+      g.addColorStop(0,'#5de8d8'); g.addColorStop(.5,'#1a9a8a'); g.addColorStop(1,'#0a6060');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.46,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.46,0,0,Math.PI*2); ctx.clip();
+      for (let r=-2; r<=2; r++) for (let c=-4; c<=5; c++) {
+        ctx.beginPath(); ctx.arc(c*sz*.22+(r%2)*sz*.11,r*sz*.18,sz*.12,Math.PI,0);
+        ctx.strokeStyle='rgba(0,80,70,.35)'; ctx.lineWidth=.8; ctx.stroke();
+      } ctx.restore();
+      ctx.beginPath(); ctx.arc(sz*.55,0,sz*.28,0,Math.PI*2); ctx.fillStyle='rgba(255,120,160,.4)'; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sz*.82,-sz*.06); ctx.lineTo(sz*1.05,0); ctx.lineTo(sz*.82,sz*.06); ctx.fillStyle='#ffe066'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.62,-sz*.1,sz*.1,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.64,-sz*.1,sz*.065,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.67,-sz*.13,sz*.02,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+    }
+  },
+  aholehole: {
+    hawaiian: 'Āholehole', invasive: false, size: 26,
+    fact: "Hawaiian flagtail — ancient Hawaiians considered the Āholehole a sacred fish, used as an offering to the gods.",
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(0,0,sz*.1,0,0,sz);
+      g.addColorStop(0,'#f0f0e0'); g.addColorStop(.5,'#c8c8b0'); g.addColorStop(1,'#909080');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.38,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.38,0,0,Math.PI*2); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(0,0,sz*.8,sz*.2,0,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.45)'; ctx.fill();
+      ctx.beginPath(); ctx.rect(-sz,-sz*.36,sz*.45,sz*.14); ctx.fillStyle='rgba(40,40,40,.5)'; ctx.fill();
+      ctx.beginPath(); ctx.rect(-sz,sz*.22,sz*.45,sz*.14); ctx.fillStyle='rgba(40,40,40,.5)'; ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(sz*.58,-sz*.07,sz*.1,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.59,-sz*.07,sz*.065,0,Math.PI*2); ctx.fillStyle='#222'; ctx.fill();
+    }
+  },
+  kumu: {
+    hawaiian: 'Kūmū', invasive: false, size: 40,
+    fact: 'Whitesaddle goatfish — the Kūmū uses its chin barbels like fingers to feel for tiny creatures hiding in the sand.',
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(0,-sz*.1,sz*.05,0,0,sz);
+      g.addColorStop(0,'#f09858'); g.addColorStop(.5,'#d06830'); g.addColorStop(1,'#902808');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.44,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.44,0,0,Math.PI*2); ctx.clip();
+      ctx.beginPath(); ctx.ellipse(-sz*.15,0,sz*.2,sz*.44,0,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.55)'; ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle='rgba(200,160,100,.9)'; ctx.lineWidth=1.3;
+      [[sz*.72,sz*.18,sz*1.15,sz*.38],[sz*.72,sz*.24,sz*1.1,sz*.44]].forEach(([x1,y1,x2,y2])=>{
+        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      });
+      ctx.beginPath(); ctx.arc(sz*.6,-sz*.1,sz*.1,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.62,-sz*.1,sz*.065,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+    }
+  },
+  nenue: {
+    hawaiian: 'Nenue', invasive: false, size: 42,
+    fact: 'Rudderfish — Nenue swim in large schools and graze on algae, helping keep the reef clean and healthy.',
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(0,-sz*.1,sz*.05,0,0,sz);
+      g.addColorStop(0,'#708070'); g.addColorStop(.6,'#485848'); g.addColorStop(1,'#282c28');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.45,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.45,0,0,Math.PI*2); ctx.clip();
+      for (let i=0; i<5; i++) { ctx.beginPath(); ctx.rect(-sz*.7+i*sz*.34,-sz*.45,sz*.12,sz*.9); ctx.fillStyle='rgba(0,0,0,.2)'; ctx.fill(); }
+      ctx.beginPath(); ctx.ellipse(0,sz*.15,sz*.65,sz*.22,0,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,.2)'; ctx.fill();
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(sz*.6,-sz*.09,sz*.1,0,Math.PI*2); ctx.fillStyle='#d0d0c0'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.62,-sz*.09,sz*.065,0,Math.PI*2); ctx.fillStyle='#0a0a0a'; ctx.fill();
+    }
+  },
+  amamama: {
+    hawaiian: 'ʻAmaʻama', invasive: false, size: 38,
+    fact: "Mullet — ʻAmaʻama were raised in ancient Hawaiian fishponds called loko iʻa, one of the world's earliest aquaculture systems!",
+    draw(ctx, sz) {
+      let g = ctx.createRadialGradient(0,-sz*.1,sz*.05,0,0,sz);
+      g.addColorStop(0,'#d8dce8'); g.addColorStop(.5,'#a0a8b8'); g.addColorStop(1,'#686e7a');
+      ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.35,0,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0,0,sz,sz*.35,0,0,Math.PI*2); ctx.clip();
+      ctx.beginPath(); ctx.rect(-sz*.85,-sz*.06,sz*1.7,sz*.12); ctx.fillStyle='rgba(220,235,255,.5)'; ctx.fill();
+      for (let r=-1; r<=1; r++) for (let c=-4; c<=5; c++) {
+        ctx.beginPath(); ctx.arc(c*sz*.2+(r%2)*sz*.1,r*sz*.14,sz*.1,Math.PI,0);
+        ctx.strokeStyle='rgba(80,90,110,.25)'; ctx.lineWidth=.7; ctx.stroke();
+      } ctx.restore();
+      ctx.beginPath(); ctx.moveTo(-sz,-sz*.15); ctx.lineTo(-sz*1.3,-sz*.38); ctx.lineTo(-sz*1.15,-sz*.05);
+      ctx.lineTo(-sz*1.3,sz*.28); ctx.lineTo(-sz,sz*.15); ctx.closePath(); ctx.fillStyle='#8090a8'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.58,-sz*.07,sz*.09,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sz*.6,-sz*.07,sz*.058,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+    }
+  }
+};
+
+let fish = [], honus = [], hees = [], manos = [], bubbles = [], rocks = [], corals = [], sandRipples = [], particles = [], seaweeds = [];
+let crabs = [], jellies = [], hahaluas = [], naias = [];
+let pendingFish = null, pendingIdx = null;
+let gt = 0;
+
+function initScene() {
+  bubbles = [];
+  for (let i = 0; i < 35; i++) bubbles.push({
+    x: Math.random()*W, y: Math.random()*H,
+    r: .8+Math.random()*2.5, speed: .25+Math.random()*.55,
+    wobble: Math.random()*Math.PI*2
+  });
+  rocks = [];
+  for (let i = 0; i < 14; i++) rocks.push({
+    x: Math.random()*W, y: H-35-Math.random()*45,
+    rx: 15+Math.random()*45, ry: 10+Math.random()*24,
+    color: `hsl(${20+Math.random()*30},${15+Math.random()*20}%,${25+Math.random()*20}%)`
+  });
+  corals = [];
+  const ct = ['branch','fan','mound','tube'];
+  // More corals, distributed evenly across full width
+  for (let i = 0; i < 22; i++) corals.push({
+    x: (i/22)*W + Math.random()*W*.04,
+    y: H-28-Math.random()*55,
+    type: ct[Math.floor(Math.random()*ct.length)],
+    hue: [330,20,280,30,185,200,350][Math.floor(Math.random()*7)],
+    scale: .5+Math.random()*1.0,
+    sway: Math.random()*Math.PI*2,
+    swaySpeed: .006+Math.random()*.014
+  });
+  sandRipples = [];
+  for (let i = 0; i < 20; i++) sandRipples.push({
+    x: Math.random()*W, y: H-25+Math.random()*20, w: 30+Math.random()*60
+  });
+  // Seaweed — tall strands anchored to the floor, swaying gently
+  seaweeds = [];
+  const swCount = 18 + Math.floor(Math.random()*8);
+  for (let i = 0; i < swCount; i++) {
+    const blades = 1 + Math.floor(Math.random()*3);
+    seaweeds.push({
+      x: Math.random()*W,
+      baseY: H - 48 - Math.random()*20,
+      height: 55 + Math.random()*90,
+      blades,
+      // Each blade has its own phase so they don't all sway in sync
+      phases: Array.from({length: blades}, () => Math.random()*Math.PI*2),
+      speed: .012 + Math.random()*.018,
+      hue: 110 + Math.random()*40,       // green family
+      sat: 55 + Math.random()*25,
+      thickness: 3 + Math.random()*4,
+    });
+  }
+  particles = [];
+  for (let i = 0; i < 40; i++) particles.push({
+    x: Math.random()*W, y: Math.random()*H*.85,
+    r: .5+Math.random()*1.2, a: .04+Math.random()*.12,
+    vx: (Math.random()-.5)*.15, vy: -.05-Math.random()*.15
+  });
+}
+
+function spawnFish(count = 14) {
+  fish = [];
+  // Guarantee at least 3 of each invasive species
+  ['roi','tape','toau'].forEach(k => { for (let i=0; i<3; i++) spawnOneFish(k); });
+  // Spawn nenue schools based on level
+  const schools = nativeSchoolsForLevel();
+  for (let s = 0; s < schools; s++) spawnNenueSchool();
+  const keys = Object.keys(SPECIES);
+  // Add extra native fish based on level
+  const extraNatives = extraNativesForLevel();
+  const nativeKeys = keys.filter(k => !SPECIES[k].invasive);
+  for (let i = 0; i < extraNatives; i++) spawnOneFish(nativeKeys[Math.floor(Math.random()*nativeKeys.length)]);
+  while (fish.length < count) spawnOneFish(keys[Math.floor(Math.random()*keys.length)]);
+}
+
+// Every 5 levels, one more nenue school joins (starts at 1, caps at 4)
+function nativeSchoolsForLevel() {
+  const lv = Math.floor(score / 10);
+  return Math.min(1 + Math.floor(lv / 5), 4);
+}
+
+// Every 5 levels, 2 extra individual native fish are added (up to +10 at level 25)
+function extraNativesForLevel() {
+  const lv = Math.floor(score / 10);
+  return Math.min(Math.floor(lv / 5) * 2, 10);
+}
+
+// Called on level-up to add more native fish mid-game
+let prevNativeLevel = 0;
+function syncNativeFishToLevel() {
+  const lv = Math.floor(score / 10);
+  const nativeMilestone = Math.floor(lv / 5);
+  if (nativeMilestone > prevNativeLevel) {
+    prevNativeLevel = nativeMilestone;
+    // Spawn one extra nenue school and 2 native fish
+    spawnNenueSchool();
+    const nativeKeys = Object.keys(SPECIES).filter(k => !SPECIES[k].invasive);
+    spawnOneFish(nativeKeys[Math.floor(Math.random()*nativeKeys.length)]);
+    spawnOneFish(nativeKeys[Math.floor(Math.random()*nativeKeys.length)]);
+    showEventBanner('🐠 The reef is recovering! More native fish!', '#4ade80');
+  }
+}
+
+function spawnOneFish(typeKey) {
+  const sp = SPECIES[typeKey];
+  // Nenue spawn via spawnNenueSchool for schooling behaviour; if called directly, use normal placement
+  const baseY = depthZoneForFish(sp);
+  fish.push({
+    type: typeKey,
+    x: -60 - Math.random()*200,
+    y: baseY,
+    baseSpeed: (.3+Math.random()*.7) * (sp.invasive ? 1.1 : 1),
+    wobble: Math.random()*Math.PI*2,
+    wobbleSpeed: .015+Math.random()*.02,
+    amplitude: 12+Math.random()*28,
+    baseY: baseY,
+    tailWag: Math.random()*Math.PI*2,
+    alpha: 1, caught: false
+  });
+}
+
+// ── Creature counts per level ─────────────────────────────────────────────────
+// Returns how many of each creature should exist at the current score level.
+function creatureCountsForLevel() {
+  const lv = Math.floor(score / 10);
+  return {
+    honus:    Math.min(1 + Math.floor(lv / 2), 4),
+    hees:     Math.min(1 + Math.floor(lv / 3), 3),
+    manos:    Math.min(Math.floor((lv + 2) / 4), 3),
+    jellies:  lv >= 5  ? Math.min(1 + Math.floor((lv - 5) / 3), 4) : 0,
+    hahaluas: lv >= 10 ? Math.min(1 + Math.floor((lv - 10) / 5), 2) : 0,
+    naias:    lv >= 20 ? Math.min(1 + Math.floor((lv - 20) / 5), 3) : 0,
+  };
+}
+
+// Stagger entry so creatures don't all appear at once
+function staggeredX(idx) { return -120 - idx * 260; }
+
+// ── Honu — now swims in all directions, bounces off edges ────────────────────
+function spawnOneHonu(idx) {
+  const lv = Math.floor(score / 10);
+  const angle = Math.random() * Math.PI * 2;
+  const spd = honuSpeedForLevel() * (0.85 + Math.random() * 0.3);
+  return {
+    x: 100 + Math.random() * (W - 200),
+    y: 80  + Math.random() * (H - 200),
+    vx: Math.cos(angle) * spd,
+    vy: Math.sin(angle) * spd * 0.6,
+    wobble: Math.random() * Math.PI * 2,
+    wobbleSpeed: .01 + lv * .002,
+    flipFin: Math.random() * Math.PI * 2,
+    size: 62, alpha: 1,
+    // Store base speed for level-up refresh
+    baseSpd: spd,
+  };
+}
+
+function spawnOneHee(idx) {
+  return {
+    x: staggeredX(idx), y: H - 90, baseY: H - 90,
+    speed: 0.45 + Math.random() * 0.35,
+    wobble: Math.random() * Math.PI * 2, wobbleSpeed: 0.025,
+    amplitude: 30,
+    tentacleWag: Math.random() * Math.PI * 2,
+    size: 34, alpha: 1,
+    dartUp: false, dartTimer: Math.floor(Math.random() * 180)
+  };
+}
+
+function spawnOneMano(idx) {
+  return {
+    x: staggeredX(idx), y: 100 + Math.random() * (H - 250),
+    baseY: 100 + Math.random() * (H - 250),
+    speed: 1.2 + Math.random() * 0.6,
+    wobble: Math.random() * Math.PI * 2, wobbleSpeed: 0.008,
+    amplitude: 40,
+    tailWag: Math.random() * Math.PI * 2,
+    size: 80, alpha: 1
+  };
+}
+
+// ── Crab — crawls along the bottom, bonus life restore ───────────────────────
+let crabCooldown = 0;   // frames until next crab appearance
+const CRAB_INTERVAL = 1800; // ~30s at 60fps between crab appearances
+
+function spawnCrab() {
+  crabs.push({
+    x: -60, y: H - 55,
+    speed: 0.55 + Math.random() * 0.4,
+    legWag: 0, clawSnap: 0,
+    size: 22, alpha: 1,
+    alive: true,
+    flashTimer: 0
+  });
+}
+
+function drawCrab(c) {
+  c.x += c.speed * dt;
+  c.legWag   += 0.12 * dt;
+  c.clawSnap += 0.08 * dt;
+  if (c.x > W + 80) { c.alive = false; return; }
+
+  const sz = c.size;
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.scale(canvasScale, canvasScale);
+  ctx.globalAlpha = c.alpha;
+
+  // Pulse gold when tapped/flashTimer active
+  if (c.flashTimer > 0) {
+    c.flashTimer -= dt;
+    ctx.shadowColor = 'rgba(250,200,50,0.9)';
+    ctx.shadowBlur = 16;
+  }
+
+  // Legs (4 each side)
+  ctx.strokeStyle = '#b03010'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const lw = Math.sin(c.legWag + i * 0.8) * 0.3;
+    [-1, 1].forEach(side => {
+      const bx = (-sz * 0.35 + i * sz * 0.24) * side;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      ctx.lineTo(bx + side * sz * 0.55, sz * (0.4 + lw * 0.2));
+      ctx.stroke();
+    });
+  }
+
+  // Claws
+  const cs = Math.abs(Math.sin(c.clawSnap)) * 0.3;
+  [-1, 1].forEach(side => {
+    const cx = side * sz * 1.1, cy = -sz * 0.1;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + side * sz * 0.55, cy - sz * 0.3);
+    ctx.strokeStyle = '#c04020'; ctx.lineWidth = 2; ctx.stroke();
+    // Claw tips
+    ctx.beginPath();
+    ctx.arc(cx + side * sz * 0.55, cy - sz * 0.3, sz * 0.12, 0, Math.PI * 2);
+    ctx.fillStyle = '#c04020'; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + side * sz * 0.55, cy - sz * 0.3);
+    ctx.lineTo(cx + side * sz * 0.55 + side * sz * 0.18, cy - sz * 0.42 + cs * sz);
+    ctx.strokeStyle = '#c04020'; ctx.lineWidth = 1.5; ctx.stroke();
+  });
+
+  // Body
+  const bg = ctx.createRadialGradient(-sz * 0.1, -sz * 0.15, sz * 0.05, 0, 0, sz * 0.85);
+  bg.addColorStop(0, '#e05030'); bg.addColorStop(0.6, '#b03010'); bg.addColorStop(1, '#701808');
+  ctx.beginPath(); ctx.ellipse(0, 0, sz * 0.75, sz * 0.55, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+
+  // Eye stalks
+  [-sz * 0.28, sz * 0.28].forEach(ex => {
+    ctx.beginPath(); ctx.moveTo(ex, -sz * 0.45);
+    ctx.lineTo(ex, -sz * 0.72); ctx.strokeStyle = '#b03010'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, -sz * 0.75, sz * 0.1, 0, Math.PI * 2);
+    ctx.fillStyle = '#111'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex + sz * 0.04, -sz * 0.78, sz * 0.04, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+  });
+
+  // Heart on shell
+  const hx = 0, hy = -sz * 0.08, hs = sz * 0.18;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,80,100,0.9)';
+  ctx.beginPath();
+  ctx.moveTo(hx, hy + hs * 0.4);
+  ctx.bezierCurveTo(hx, hy, hx - hs, hy, hx - hs, hy - hs * 0.35);
+  ctx.bezierCurveTo(hx - hs, hy - hs * 0.75, hx, hy - hs * 0.6, hx, hy - hs * 0.25);
+  ctx.bezierCurveTo(hx, hy - hs * 0.6, hx + hs, hy - hs * 0.75, hx + hs, hy - hs * 0.35);
+  ctx.bezierCurveTo(hx + hs, hy, hx, hy, hx, hy + hs * 0.4);
+  ctx.fill();
+  // Small highlight on heart
+  ctx.beginPath(); ctx.ellipse(hx - hs * 0.3, hy - hs * 0.4, hs * 0.18, hs * 0.12, -0.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,200,210,0.5)'; ctx.fill();
+  ctx.restore();
+
+  // Label
+  if (settings.labels) {
+    ctx.font = `bold 10px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillText('Pāpaʻi', 1, -sz * 1.05);
+    ctx.fillStyle = 'rgba(255,210,60,0.95)'; ctx.fillText('Pāpaʻi', 0, -sz * 1.07);
+  }
+
+  ctx.restore();
+}
+
+// ── Jellyfish — drifts with pulsing bell (level 5+) ──────────────────────────
+function spawnOneJelly(idx) {
+  return {
+    x: Math.random() * W,
+    y: -60 - idx * 180,
+    speed: 0.3 + Math.random() * 0.3,
+    drift: (Math.random() - 0.5) * 0.4,    // gentle horizontal drift
+    pulse: Math.random() * Math.PI * 2,
+    size: 28 + Math.random() * 18,
+    hue: [180, 270, 300, 200][Math.floor(Math.random() * 4)],
+    alpha: 1
+  };
+}
+
+function drawJelly(j) {
+  j.y += j.speed * dt;
+  j.x += j.drift * dt;
+  j.pulse += 0.04 * dt;
+  // Wrap
+  if (j.y > H + 80) { j.y = -80; j.x = Math.random() * W; }
+  if (j.x < -60)    j.x = W + 60;
+  if (j.x > W + 60) j.x = -60;
+
+  const sz = j.size;
+  const pScale = 0.85 + 0.15 * Math.sin(j.pulse); // bell pulsing
+  ctx.save();
+  ctx.translate(j.x, j.y);
+  ctx.scale(canvasScale, canvasScale);
+  ctx.globalAlpha = j.alpha * 0.82;
+
+  // Tentacles
+  for (let i = 0; i < 6; i++) {
+    const tx = (i - 2.5) * sz * 0.28;
+    const wave = Math.sin(j.pulse * 1.3 + i * 0.9) * sz * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(tx * pScale, sz * 0.42 * pScale);
+    ctx.bezierCurveTo(
+      tx * pScale + wave * 0.4, sz * 0.9,
+      tx * pScale - wave * 0.3, sz * 1.5,
+      tx * pScale + wave * 0.5, sz * 2.1
+    );
+    ctx.strokeStyle = `hsla(${j.hue},70%,75%,0.55)`;
+    ctx.lineWidth = sz * 0.06; ctx.lineCap = 'round'; ctx.stroke();
+  }
+
+  // Bell
+  ctx.save(); ctx.scale(pScale, pScale);
+  const bg = ctx.createRadialGradient(0, -sz * 0.1, sz * 0.05, 0, 0, sz * 0.7);
+  bg.addColorStop(0, `hsla(${j.hue},80%,85%,0.9)`);
+  bg.addColorStop(0.5, `hsla(${j.hue},65%,65%,0.55)`);
+  bg.addColorStop(1, `hsla(${j.hue},50%,50%,0.1)`);
+  ctx.beginPath();
+  ctx.arc(0, 0, sz * 0.65, Math.PI, 0);
+  ctx.bezierCurveTo(sz * 0.65, sz * 0.3, sz * 0.35, sz * 0.45, 0, sz * 0.45);
+  ctx.bezierCurveTo(-sz * 0.35, sz * 0.45, -sz * 0.65, sz * 0.3, -sz * 0.65, 0);
+  ctx.fillStyle = bg; ctx.fill();
+  ctx.strokeStyle = `hsla(${j.hue},70%,80%,0.4)`; ctx.lineWidth = 0.8; ctx.stroke();
+  // Bioluminescent inner glow
+  ctx.beginPath(); ctx.arc(0, -sz * 0.15, sz * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = `hsla(${j.hue},90%,90%,0.18)`; ctx.fill();
+  ctx.restore();
+
+  // Label
+  if (settings.labels) {
+    ctx.font = `bold 10px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText('Pololia', 1, -sz * 0.85);
+    ctx.fillStyle = `hsla(${j.hue},80%,85%,0.9)`; ctx.fillText('Pololia', 0, -sz * 0.87);
+  }
+  ctx.restore();
+}
+
+// ── Hāhālua — giant manta ray (level 10+) ────────────────────────────────────
+function spawnOneHahalua(idx) {
+  // Each manta glides at a different diagonal angle
+  const angles = [0.2, -0.15, 0.08];
+  const angle = angles[idx % angles.length];
+  const spd = 0.7 + Math.random() * 0.5;
+  return {
+    x: -220, y: 100 + Math.random() * (H - 250),
+    baseY: 100 + Math.random() * (H - 250),
+    vx: Math.cos(angle) * spd,
+    vy: Math.sin(angle) * spd,
+    wingWave: Math.random() * Math.PI * 2,
+    size: 110, alpha: 1
+  };
+}
+
+function drawHahalua(m) {
+  // Slow, graceful undulating wing beat — like a bird soaring
+  m.wingWave += 0.018 * dt;
+  m.x += m.vx * dt;
+  m.y += m.vy * dt;
+  // Bounce gently off vertical edges, wrap horizontally
+  if (m.y < 60 || m.y > H - 80) m.vy *= -1;
+  if (m.x > W + 260) { m.x = -220; m.y = 100 + Math.random() * (H - 250); }
+
+  const sz = m.size;
+
+  // Wing arc: smooth sine, tips trail slightly behind center
+  const wingLift  = Math.sin(m.wingWave) * 0.28;          // how high/low wing arcs
+  const tipTrail  = Math.sin(m.wingWave - 0.5) * 0.18;   // wingtip lags the root
+
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.scale(canvasScale, canvasScale);
+  ctx.globalAlpha = m.alpha * 0.9;
+
+  // ── Left wing ──
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.05, sz * 0.05);                               // root at body edge
+  ctx.bezierCurveTo(
+    -sz * 0.45, sz * 0.05 - wingLift * sz * 0.35,                 // inner wing lifts
+    -sz * 0.85, sz * 0.12 - wingLift * sz * 0.55,                 // mid wing follows
+    -sz * 1.15, sz * 0.28 - tipTrail * sz * 0.7                   // tip trails
+  );
+  ctx.bezierCurveTo(
+    -sz * 0.9,  sz * 0.38 - tipTrail * sz * 0.3,
+    -sz * 0.45, sz * 0.22,
+    -sz * 0.05, sz * 0.15
+  );
+  ctx.closePath();
+  const lwg = ctx.createLinearGradient(-sz * 1.1, 0, 0, 0);
+  lwg.addColorStop(0, '#1e2e3e'); lwg.addColorStop(0.5, '#2e4050'); lwg.addColorStop(1, '#3a5060');
+  ctx.fillStyle = lwg; ctx.fill();
+  // Subtle wing veining
+  ctx.strokeStyle = 'rgba(80,120,140,0.25)'; ctx.lineWidth = 1;
+  for (let v = 0.3; v <= 0.85; v += 0.18) {
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.05, sz * 0.1);
+    ctx.lineTo(-sz * v * 1.15, sz * 0.28 - tipTrail * sz * 0.7 * (v / 0.85));
+    ctx.stroke();
+  }
+
+  // ── Right wing (mirror, slight phase offset for natural asymmetry) ──
+  const wingLiftR = Math.sin(m.wingWave + 0.12) * 0.28;
+  const tipTrailR = Math.sin(m.wingWave - 0.38) * 0.18;
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.05, sz * 0.05);
+  ctx.bezierCurveTo(
+    sz * 0.45, sz * 0.05 - wingLiftR * sz * 0.35,
+    sz * 0.85, sz * 0.12 - wingLiftR * sz * 0.55,
+    sz * 1.15, sz * 0.28 - tipTrailR * sz * 0.7
+  );
+  ctx.bezierCurveTo(
+    sz * 0.9,  sz * 0.38 - tipTrailR * sz * 0.3,
+    sz * 0.45, sz * 0.22,
+    sz * 0.05, sz * 0.15
+  );
+  ctx.closePath();
+  const rwg = ctx.createLinearGradient(0, 0, sz * 1.1, 0);
+  rwg.addColorStop(0, '#3a5060'); rwg.addColorStop(0.5, '#2e4050'); rwg.addColorStop(1, '#1e2e3e');
+  ctx.fillStyle = rwg; ctx.fill();
+  ctx.strokeStyle = 'rgba(80,120,140,0.25)'; ctx.lineWidth = 1;
+  for (let v = 0.3; v <= 0.85; v += 0.18) {
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.05, sz * 0.1);
+    ctx.lineTo(sz * v * 1.15, sz * 0.28 - tipTrailR * sz * 0.7 * (v / 0.85));
+    ctx.stroke();
+  }
+
+  // ── Body (diamond-shaped, slightly flattened) ──
+  const mbg = ctx.createRadialGradient(0, sz * 0.0, sz * 0.05, 0, sz * 0.1, sz * 0.42);
+  mbg.addColorStop(0, '#506878'); mbg.addColorStop(0.5, '#2e3e50'); mbg.addColorStop(1, '#1a2530');
+  ctx.beginPath();
+  ctx.moveTo(0, -sz * 0.12);                  // front point (head)
+  ctx.bezierCurveTo(sz * 0.22, -sz * 0.04, sz * 0.26, sz * 0.22, sz * 0.06, sz * 0.42);
+  ctx.lineTo(0, sz * 0.48);                   // tail
+  ctx.lineTo(-sz * 0.06, sz * 0.42);
+  ctx.bezierCurveTo(-sz * 0.26, sz * 0.22, -sz * 0.22, -sz * 0.04, 0, -sz * 0.12);
+  ctx.fillStyle = mbg; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 0.8; ctx.stroke();
+
+  // ── Pale belly ──
+  ctx.beginPath();
+  ctx.moveTo(0, -sz * 0.06);
+  ctx.bezierCurveTo(sz * 0.14, sz * 0.05, sz * 0.16, sz * 0.28, sz * 0.04, sz * 0.4);
+  ctx.lineTo(-sz * 0.04, sz * 0.4);
+  ctx.bezierCurveTo(-sz * 0.16, sz * 0.28, -sz * 0.14, sz * 0.05, 0, -sz * 0.06);
+  ctx.fillStyle = 'rgba(195,220,235,0.28)'; ctx.fill();
+
+  // ── Cephalic fins (graceful curled horns at the head) ──
+  [-1, 1].forEach(side => {
+    ctx.beginPath();
+    ctx.moveTo(side * sz * 0.06, -sz * 0.1);
+    ctx.bezierCurveTo(
+      side * sz * 0.18, -sz * 0.28,
+      side * sz * 0.14, -sz * 0.44,
+      side * sz * 0.06, -sz * 0.46
+    );
+    ctx.strokeStyle = 'rgba(60,100,130,0.8)';
+    ctx.lineWidth = sz * 0.05; ctx.lineCap = 'round'; ctx.stroke();
+  });
+
+  // ── Tail ──
+  ctx.beginPath();
+  ctx.moveTo(0, sz * 0.48);
+  ctx.bezierCurveTo(sz * 0.02, sz * 0.62, sz * 0.03, sz * 0.72, sz * 0.01, sz * 0.8);
+  ctx.strokeStyle = '#2e3e50'; ctx.lineWidth = sz * 0.035; ctx.lineCap = 'round'; ctx.stroke();
+
+  // ── Eyes — one on each side of the head, near the wing roots ──
+  // Manta rays have eyes positioned at the outer edges of their cephalic fins
+  [-1, 1].forEach(side => {
+    const ex = side * sz * 0.18;
+    const ey = sz * 0.0;
+    // White sclera
+    ctx.beginPath(); ctx.ellipse(ex, ey, sz * 0.06, sz * 0.055, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#e8f4f8'; ctx.fill();
+    ctx.strokeStyle = 'rgba(40,80,100,0.4)'; ctx.lineWidth = 0.5; ctx.stroke();
+    // Iris — warm amber/brown for cuteness
+    ctx.beginPath(); ctx.ellipse(ex + side * sz * 0.008, ey, sz * 0.038, sz * 0.038, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#8a6030'; ctx.fill();
+    // Pupil
+    ctx.beginPath(); ctx.ellipse(ex + side * sz * 0.01, ey, sz * 0.022, sz * 0.022, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#0a0810'; ctx.fill();
+    // Catchlight
+    ctx.beginPath(); ctx.ellipse(ex + side * sz * 0.018, ey - sz * 0.016, sz * 0.01, sz * 0.01, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+  });
+
+  // ── Tiny cute mouth ──
+  ctx.beginPath();
+  ctx.arc(0, sz * 0.08, sz * 0.06, 0.1, Math.PI - 0.1);
+  ctx.strokeStyle = 'rgba(40,80,100,0.5)'; ctx.lineWidth = sz * 0.022; ctx.lineCap = 'round'; ctx.stroke();
+
+  // ── Label ──
+  if (settings.labels) {
+    ctx.font = `bold 11px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText('Hāhālua', 1, -sz * 0.62);
+    ctx.fillStyle = 'rgba(160,210,240,0.95)'; ctx.fillText('Hāhālua', 0, -sz * 0.64);
+  }
+  ctx.restore();
+}
+
+// ── Naiʻa — dolphin leaps across the screen (level 20+) ─────────────────────
+function spawnOneNaia(idx) {
+  return {
+    x: -120 - idx * 300,
+    arcPhase: 0,                          // drives the arc trajectory
+    arcSpeed: 0.018 + Math.random() * 0.01,
+    startY: H * 0.55 + Math.random() * H * 0.15,  // where it enters/exits
+    peakY:  H * 0.08 + Math.random() * H * 0.12,  // top of leap
+    flipper: 0,
+    size: 65, alpha: 1,
+    active: true
+  };
+}
+
+function drawNaia(n) {
+  n.arcPhase += n.arcSpeed * dt;
+  n.flipper  += 0.1 * dt;
+
+  // Arc: sine from 0→π gives a smooth leap. Reset when arc completes.
+  const t = n.arcPhase % (Math.PI);
+  const progress = n.arcPhase / Math.PI; // 0→1 over one full leap
+  n.x = -120 + progress * (W + 300);
+  const arcY = n.startY + (n.peakY - n.startY) * Math.sin(t);
+
+  if (n.arcPhase >= Math.PI) {
+    // Reset for next leap — gap before reappearing
+    n.arcPhase = -(Math.PI * (1.5 + Math.random() * 2)); // negative = waiting off-screen
+    n.x = -200;
+    n.startY = H * 0.55 + Math.random() * H * 0.15;
+    n.peakY  = H * 0.08 + Math.random() * H * 0.12;
+  }
+  if (n.arcPhase < 0) return; // waiting for next leap
+
+  // Tilt: faces upward on the way up, downward on the way down
+  const tilt = (t < Math.PI / 2) ? -0.5 : 0.45;
+
+  const sz = n.size;
+  ctx.save();
+  ctx.translate(n.x, arcY);
+  ctx.scale(canvasScale, canvasScale);
+  ctx.rotate(tilt);
+  ctx.globalAlpha = n.alpha;
+
+  // Body
+  const bg = ctx.createLinearGradient(0, -sz * 0.22, 0, sz * 0.22);
+  bg.addColorStop(0, '#4a6878'); bg.addColorStop(0.5, '#6a8898'); bg.addColorStop(1, '#d8e8f0');
+  ctx.beginPath(); ctx.ellipse(0, 0, sz, sz * 0.22, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bg; ctx.fill();
+
+  // Dorsal fin
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.1, -sz * 0.22);
+  ctx.bezierCurveTo(sz * 0.18, -sz * 0.6, sz * 0.32, -sz * 0.55, sz * 0.38, -sz * 0.22);
+  ctx.fillStyle = '#3a5868'; ctx.fill();
+
+  // Flukes
+  ctx.beginPath();
+  ctx.moveTo(-sz * 0.88, 0);
+  ctx.bezierCurveTo(-sz, -sz * 0.06, -sz * 1.25, -sz * 0.3, -sz * 1.3, -sz * 0.32);
+  ctx.bezierCurveTo(-sz * 1.2, -sz * 0.05, -sz, 0, -sz * 0.88, 0);
+  ctx.bezierCurveTo(-sz, 0, -sz * 1.2, sz * 0.05, -sz * 1.3, sz * 0.32);
+  ctx.bezierCurveTo(-sz * 1.25, sz * 0.3, -sz, sz * 0.06, -sz * 0.88, 0);
+  ctx.fillStyle = '#3a5868'; ctx.fill();
+
+  // Pectoral fin
+  ctx.save(); ctx.rotate(Math.sin(n.flipper) * 0.15);
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.25, sz * 0.05);
+  ctx.bezierCurveTo(sz * 0.35, sz * 0.35, sz * 0.6, sz * 0.48, sz * 0.5, sz * 0.18);
+  ctx.bezierCurveTo(sz * 0.42, sz * 0.04, sz * 0.3, sz * 0.0, sz * 0.25, sz * 0.05);
+  ctx.fillStyle = '#4a6878'; ctx.fill();
+  ctx.restore();
+
+  // Rostrum (beak)
+  ctx.beginPath();
+  ctx.moveTo(sz * 0.88, -sz * 0.06);
+  ctx.bezierCurveTo(sz * 1.08, -sz * 0.04, sz * 1.18, 0, sz * 1.08, sz * 0.04);
+  ctx.bezierCurveTo(sz * 0.95, sz * 0.06, sz * 0.88, sz * 0.04, sz * 0.88, -sz * 0.06);
+  ctx.fillStyle = '#5a7888'; ctx.fill();
+
+  // Eye
+  ctx.beginPath(); ctx.arc(sz * 0.68, -sz * 0.07, sz * 0.06, 0, Math.PI * 2);
+  ctx.fillStyle = '#0a0a1a'; ctx.fill();
+  ctx.beginPath(); ctx.arc(sz * 0.7, -sz * 0.09, sz * 0.022, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fill();
+
+  // Smile
+  ctx.beginPath();
+  ctx.arc(sz * 0.95, sz * 0.04, sz * 0.1, 0, Math.PI);
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = sz * 0.03; ctx.stroke();
+
+  // Label
+  ctx.rotate(-tilt); // un-rotate for label
+  if (settings.labels) {
+    ctx.font = `bold 11px Georgia`; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText('Naiʻa', 1, -sz * 0.48);
+    ctx.fillStyle = 'rgba(180,225,245,0.95)'; ctx.fillText('Naiʻa', 0, -sz * 0.5);
+  }
+  ctx.restore();
+}
+
+// Called on start and on each new level — adds creatures up to the target count.
+let prevCreatureCounts = { honus: 0, hees: 0, manos: 0, jellies: 0, hahaluas: 0, naias: 0 };
+function syncCreaturesToLevel() {
+  const counts = creatureCountsForLevel();
+
+  while (honus.length    < counts.honus)    honus.push(spawnOneHonu(honus.length));
+  while (hees.length     < counts.hees)     hees.push(spawnOneHee(hees.length));
+  while (jellies.length  < counts.jellies)  jellies.push(spawnOneJelly(jellies.length));
+  while (hahaluas.length < counts.hahaluas) hahaluas.push(spawnOneHahalua(hahaluas.length));
+  while (naias.length    < counts.naias)    naias.push(spawnOneNaia(naias.length));
+
+  const hadNoMano = manos.length === 0;
+  while (manos.length < counts.manos) manos.push(spawnOneMano(manos.length));
+
+  // Announce new arrivals
+  if (hadNoMano && manos.length > 0)
+    showEventBanner('🦈 A Manō has entered the reef!', '#93c5fd');
+  else if (jellies.length > prevCreatureCounts.jellies && prevCreatureCounts.jellies === 0)
+    showEventBanner('🪼 Pololia drift into the reef!', '#c4b5fd');
+  else if (hahaluas.length > prevCreatureCounts.hahaluas && prevCreatureCounts.hahaluas === 0)
+    showEventBanner('🐟 A Hāhālua glides through!', '#93c5fd');
+  else if (naias.length > prevCreatureCounts.naias && prevCreatureCounts.naias === 0)
+    showEventBanner('🐬 Naiʻa are leaping!', '#7dd3fc');
+  else if (honus.length > prevCreatureCounts.honus && prevCreatureCounts.honus > 0)
+    showEventBanner('🐢 Another Honu joins the reef!', '#86efac');
+  else if (hees.length > prevCreatureCounts.hees && prevCreatureCounts.hees > 0)
+    showEventBanner('🐙 Another Heʻe appears!', '#f0abfc');
+  else if (manos.length > prevCreatureCounts.manos && prevCreatureCounts.manos > 0)
+    showEventBanner('🦈 Another Manō is circling!', '#93c5fd');
+
+  prevCreatureCounts = {
+    honus: honus.length, hees: hees.length, manos: manos.length,
+    jellies: jellies.length, hahaluas: hahaluas.length, naias: naias.length
+  };
+}
+
+// ── Fin helpers ───────────────────────────────────────────────────────────────
+function drawTail(ctx, sz, col) {
+  ctx.beginPath();
+  ctx.moveTo(-sz*.88,0);
+  ctx.bezierCurveTo(-sz*.95,-sz*.1,-sz*1.2,-sz*.4,-sz*1.4,-sz*.42);
+  ctx.bezierCurveTo(-sz*1.4,-sz*.42,-sz*1.35,-sz*.02,-sz*1.35,0);
+  ctx.bezierCurveTo(-sz*1.35,0,-sz*1.35,sz*.02,-sz*1.4,sz*.42);
+  ctx.bezierCurveTo(-sz*1.2,sz*.4,-sz*.95,sz*.1,-sz*.88,0);
+  ctx.fillStyle = col||'rgba(0,0,0,.3)'; ctx.fill();
+}
+function drawDorsalFin(ctx, sz, col) {
+  ctx.beginPath();
+  ctx.moveTo(-sz*.1,-sz*.44);
+  ctx.bezierCurveTo(-sz*.05,-sz*.95,sz*.25,-sz*.85,sz*.35,-sz*.44);
+  ctx.fillStyle = col||'rgba(255,255,255,.15)'; ctx.fill();
+}
+function drawPectoralFin(ctx, sz, col, tw) {
+  ctx.save(); ctx.rotate(Math.sin(tw)*.12);
+  ctx.beginPath();
+  ctx.moveTo(sz*.2,sz*.1);
+  ctx.bezierCurveTo(sz*.3,sz*.5,sz*.6,sz*.6,sz*.55,sz*.2);
+  ctx.bezierCurveTo(sz*.5,sz*.05,sz*.3,-sz*.05,sz*.2,sz*.1);
+  ctx.fillStyle = col||'rgba(255,255,255,.2)'; ctx.fill();
+  ctx.restore();
+}
+
+// ── Draw: water ───────────────────────────────────────────────────────────────
+function drawWater() {
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#001f4d'); g.addColorStop(.15,'#002e6b');
+  g.addColorStop(.5,'#003560'); g.addColorStop(.85,'#001e3a'); g.addColorStop(1,'#000e1e');
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  ctx.save();
+  for (let i=0; i<10; i++) {
+    const cx = W*(.05+i*.1)+Math.sin(gt*.00045+i*1.3)*30;
+    const gr = ctx.createLinearGradient(cx,0,cx,H*.75);
+    gr.addColorStop(0,'rgba(150,220,255,.055)'); gr.addColorStop(1,'rgba(0,80,160,0)');
+    ctx.beginPath(); ctx.moveTo(cx-8,0); ctx.lineTo(cx-55,H*.75); ctx.lineTo(cx+55,H*.75); ctx.lineTo(cx+8,0);
+    ctx.fillStyle=gr; ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  particles.forEach(p => {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y<-5||p.x<-5||p.x>W+5) { p.y=H*.85+Math.random()*50; p.x=Math.random()*W; }
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(180,230,255,${p.a})`; ctx.fill();
+  });
+  ctx.restore();
+}
+
+// ── Draw: sea floor ───────────────────────────────────────────────────────────
+function drawFloor() {
+  const sg = ctx.createLinearGradient(0,H-80,0,H);
+  sg.addColorStop(0,'#c8a870'); sg.addColorStop(.4,'#b89058'); sg.addColorStop(1,'#907040');
+  ctx.fillStyle=sg; ctx.beginPath(); ctx.moveTo(0,H-55);
+  for (let x=0; x<=W; x+=50) ctx.lineTo(x,H-52+Math.sin(x*.04+gt*.0004)*6);
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='rgba(100,70,30,.18)'; ctx.lineWidth=1;
+  sandRipples.forEach(r => { ctx.beginPath(); ctx.ellipse(r.x,r.y,r.w,4,0,0,Math.PI); ctx.stroke(); });
+  rocks.forEach(r => {
+    const rg = ctx.createRadialGradient(r.x-r.rx*.3,r.y-r.ry*.4,r.ry*.1,r.x,r.y,r.rx);
+    rg.addColorStop(0,'#8a7060'); rg.addColorStop(1,r.color);
+    ctx.beginPath(); ctx.ellipse(r.x,r.y,r.rx,r.ry,0,0,Math.PI*2); ctx.fillStyle=rg; ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.25)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(r.x,r.y-r.ry*.3,r.rx*.6,r.ry*.35,0,0,Math.PI*2); ctx.fillStyle='rgba(40,80,30,.25)'; ctx.fill();
+  });
+}
+
+// ── Draw: seaweed ─────────────────────────────────────────────────────────────
+function drawSeaweeds() {
+  seaweeds.forEach(sw => {
+    for (let b = 0; b < sw.blades; b++) {
+      sw.phases[b] += sw.speed * dt;
+      const xOff = b * sw.thickness * 1.8 - (sw.blades - 1) * sw.thickness * 0.9;
+      const segments = 7;
+      const segH = sw.height / segments;
+
+      ctx.save();
+      ctx.translate(sw.x + xOff, sw.baseY);
+
+      // Draw each segment of the blade as a smooth bezier
+      for (let s = 0; s < segments; s++) {
+        const t = s / segments;
+        const nextT = (s + 1) / segments;
+        // Sway increases toward the tip
+        const sway = Math.sin(sw.phases[b] + s * 0.4) * (t * 18 + 4);
+        const nextSway = Math.sin(sw.phases[b] + (s+1) * 0.4) * (nextT * 18 + 4);
+        const y0 = -s * segH, y1 = -(s+1) * segH;
+        const thick = sw.thickness * (1 - t * 0.65); // taper toward tip
+
+        // Gradient: darker at base, brighter at tip
+        const lightness = 28 + t * 22;
+        const alpha = 0.7 + t * 0.15;
+        ctx.beginPath();
+        ctx.moveTo(sway - thick/2, y0);
+        ctx.bezierCurveTo(
+          sway - thick/2, y0 - segH*0.4,
+          nextSway - thick/2, y1 + segH*0.4,
+          nextSway - thick/2, y1
+        );
+        ctx.lineTo(nextSway + thick/2, y1);
+        ctx.bezierCurveTo(
+          nextSway + thick/2, y1 + segH*0.4,
+          sway + thick/2, y0 - segH*0.4,
+          sway + thick/2, y0
+        );
+        ctx.closePath();
+        ctx.fillStyle = `hsla(${sw.hue},${sw.sat}%,${lightness}%,${alpha})`;
+        ctx.fill();
+
+        // Subtle midrib line
+        if (thick > 2) {
+          ctx.beginPath();
+          ctx.moveTo(sway, y0);
+          ctx.lineTo(nextSway, y1);
+          ctx.strokeStyle = `hsla(${sw.hue},${sw.sat+10}%,${lightness+12}%,0.35)`;
+          ctx.lineWidth = 0.6; ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  });
+}
+
+// ── Draw: coral ───────────────────────────────────────────────────────────────
+function drawCoral(c) {
+  c.sway += c.swaySpeed * dt;
+  const col=`hsl(${c.hue},75%,52%)`, col2=`hsl(${c.hue+20},65%,38%)`;
+  ctx.save(); ctx.translate(c.x,c.y); ctx.scale(c.scale,c.scale); ctx.rotate(Math.sin(c.sway)*.06);
+  ctx.strokeStyle=col; ctx.fillStyle=col;
+  if (c.type==='branch') {
+    const br = (x,y,l,a,d) => {
+      if (d===0||l<3) return;
+      ctx.beginPath(); ctx.moveTo(x,y);
+      const ex=x+Math.cos(a)*l, ey=y+Math.sin(a)*l; ctx.lineTo(ex,ey);
+      ctx.lineWidth=d*1.5; ctx.stroke();
+      if (d>1) { br(ex,ey,l*.68,a-.55,d-1); br(ex,ey,l*.68,a+.55,d-1); }
+      else { ctx.beginPath(); ctx.arc(ex,ey,3,0,Math.PI*2); ctx.fillStyle=`hsl(${c.hue+40},90%,72%)`; ctx.fill(); }
+    };
+    br(0,0,36,-Math.PI/2,5);
+  } else if (c.type==='fan') {
+    for (let a=-.65; a<=.65; a+=.1) { ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(-Math.PI/2+a)*40,Math.sin(-Math.PI/2+a)*40); ctx.lineWidth=1; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(0,-20,20,-Math.PI*.95,Math.PI*.05); ctx.lineWidth=1.5; ctx.stroke();
+  } else if (c.type==='tube') {
+    for (let i=-1; i<=1; i++) {
+      const tx=i*9, tg=ctx.createLinearGradient(tx,-50,tx,0);
+      tg.addColorStop(0,col); tg.addColorStop(1,col2); ctx.fillStyle=tg;
+      ctx.beginPath(); ctx.ellipse(tx,-26,5,28,i*.12,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(tx,-50,5,5,0,0,Math.PI*2); ctx.fillStyle=`hsl(${c.hue+60},90%,70%)`; ctx.fill();
+    }
+  } else {
+    const mg=ctx.createRadialGradient(0,-10,2,0,-8,22);
+    mg.addColorStop(0,`hsl(${c.hue+30},80%,60%)`); mg.addColorStop(1,col2);
+    ctx.beginPath(); ctx.arc(0,-8,20,0,Math.PI*2); ctx.fillStyle=mg; ctx.fill();
+    for (let i=0; i<7; i++) {
+      const a=i/7*Math.PI*2;
+      ctx.beginPath(); ctx.arc(Math.cos(a)*13,Math.sin(a)*13-8,6,0,Math.PI*2);
+      ctx.fillStyle=`hsl(${c.hue+50},90%,65%)`; ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// ── Draw: bubbles ─────────────────────────────────────────────────────────────
+function drawBubbles() {
+  bubbles.forEach(b => {
+    b.y -= b.speed * dt; b.wobble += .025 * dt;
+    if (b.y<-10) { b.y=H+5; b.x=Math.random()*W; }
+    const bx=b.x+Math.sin(b.wobble)*2.5;
+    const bg=ctx.createRadialGradient(bx-b.r*.35,b.y-b.r*.35,b.r*.05,bx,b.y,b.r);
+    bg.addColorStop(0,'rgba(220,240,255,.55)'); bg.addColorStop(.7,'rgba(140,200,255,.08)'); bg.addColorStop(1,'rgba(80,160,220,.35)');
+    ctx.beginPath(); ctx.arc(bx,b.y,b.r,0,Math.PI*2); ctx.fillStyle=bg; ctx.fill();
+    ctx.strokeStyle='rgba(180,230,255,.45)'; ctx.lineWidth=.6; ctx.stroke();
+  });
+}
+
+// ── Draw: fish ────────────────────────────────────────────────────────────────
+function drawFish(f) {
+  const sp = SPECIES[f.type], sz = sp.size;
+  f.wobble += f.wobbleSpeed * dt;
+  f.y = f.baseY + Math.sin(f.wobble)*f.amplitude;
+  f.tailWag = (f.tailWag||0) + .08 * dt;
+  // All fish swim left-to-right only; wrap from left when off right edge
+  if (f.x > W+120) {
+    // If an invasive fish slips off the right edge uncaught, count it as escaped
+    if (sp.invasive && !f.caught) invasiveFishEscaped();
+    f.x = -80;
+    // On wrap, reassign depth zone so invasives keep hiding deep at high levels
+    f.baseY = depthZoneForFish(sp);
+  }
+  if (!f.caught) f.x += f.baseSpeed * speedMultiplier() * dt;
+
+  // Depth-zone dimming: fish in the lower half get slightly more transparent
+  const level = Math.floor(score / 10);
+  let depthAlpha = 1;
+  if (level >= 3 && f.baseY > H * 0.55) {
+    depthAlpha = Math.max(0.45, 1 - (f.baseY - H*0.55) / (H*0.35) * Math.min(0.55, (level-2)*0.09));
+  }
+
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.scale(canvasScale, canvasScale);
+  ctx.globalAlpha = f.alpha * depthAlpha;
+
+  // Invasive: pulsing red-orange glow — suppressed during camouflage round
+  if (sp.invasive && !camoActive) {
+    const pulse = .5+.5*Math.sin(gt*.006);
+    ctx.shadowColor = `rgba(255,60,0,${.4+pulse*.55})`;
+    ctx.shadowBlur = 8+pulse*20;
+  }
+
+  // Drop shadow
+  ctx.beginPath(); ctx.ellipse(0,sz*.55,sz*.9,sz*.12,0,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,.12)'; ctx.fill();
+
+  // Tail (wags)
+  ctx.save(); ctx.rotate(Math.sin(f.tailWag)*.18);
+  drawTail(ctx, sz, sp.invasive?'rgba(0,0,0,.4)':'rgba(0,0,0,.25)');
+  ctx.restore();
+
+  drawDorsalFin(ctx, sz, sp.invasive?'rgba(200,80,40,.35)':'rgba(255,255,255,.2)');
+  drawPectoralFin(ctx, sz, sp.invasive?'rgba(180,100,40,.4)':'rgba(255,255,255,.25)', f.tailWag);
+
+  // Species body
+  ctx.save(); sp.draw(ctx, sz); ctx.restore();
+  ctx.shadowBlur = 0;
+
+  // ── Name label above every fish (if enabled in settings) ──────────────────
+  if (settings.labels) {
+    const nameSize = Math.max(9, sz*.22);
+    ctx.font = `bold ${nameSize}px Georgia`;
+    ctx.textAlign = 'center';
+
+    if (sp.invasive) {
+      if (camoActive) {
+        ctx.globalAlpha = f.alpha * depthAlpha * 0.5;
+        ctx.fillStyle = 'rgba(0,10,30,0.35)';
+        ctx.fillText(sp.hawaiian, 1, -sz*.75+1);
+        ctx.fillStyle = 'rgba(210,240,255,0.7)';
+        ctx.fillText(sp.hawaiian, 0, -sz*.75);
+        ctx.globalAlpha = f.alpha * depthAlpha;
+      } else {
+        const pulse = .5+.5*Math.sin(gt*.006);
+        ctx.beginPath(); ctx.ellipse(0,0,sz*1.1,sz*.58,0,0,Math.PI*2);
+        ctx.strokeStyle=`rgba(255,80,20,${.5+pulse*.45})`; ctx.lineWidth=2; ctx.stroke();
+        ctx.globalAlpha = f.alpha * depthAlpha * (.65+pulse*.35);
+        ctx.fillStyle = 'rgba(255,100,40,1)';
+        ctx.fillText(sp.hawaiian, 0, -sz*.76);
+        ctx.globalAlpha = f.alpha * depthAlpha;
+      }
+    } else {
+      ctx.globalAlpha = f.alpha * depthAlpha * .82;
+      ctx.fillStyle = 'rgba(0,10,30,0.45)';
+      ctx.fillText(sp.hawaiian, 1, -sz*.75+1);
+      ctx.fillStyle = 'rgba(210,240,255,0.95)';
+      ctx.fillText(sp.hawaiian, 0, -sz*.75);
+      ctx.globalAlpha = f.alpha * depthAlpha;
+    }
+  } else if (sp.invasive && !camoActive) {
+    // Even with labels off, keep the pulsing ring so invasives are still findable
+    const pulse = .5+.5*Math.sin(gt*.006);
+    ctx.beginPath(); ctx.ellipse(0,0,sz*1.1,sz*.58,0,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(255,80,20,${.4+pulse*.4})`; ctx.lineWidth=2; ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// ── Draw: honu (sea turtle — avoid!, swims in all directions) ────────────────
+function drawHonu(h) {
+  if (!h) return;
+  h.wobble += h.wobbleSpeed * dt;
+  h.flipFin = (h.flipFin + .04 * dt) % (Math.PI * 2);
+
+  // Move by velocity
+  h.x += h.vx * dt;
+  h.y += h.vy * dt;
+
+  // Gentle vertical sine on top of velocity
+  h.y += Math.sin(h.wobble) * 0.3 * dt;
+
+  // Bounce off all edges
+  const margin = 80;
+  if (h.x < -margin)   { h.x = -margin;        h.vx =  Math.abs(h.vx); }
+  if (h.x > W + margin){ h.x = W + margin;      h.vx = -Math.abs(h.vx); }
+  if (h.y < 60)         { h.y = 60;              h.vy =  Math.abs(h.vy); }
+  if (h.y > H - 70)     { h.y = H - 70;          h.vy = -Math.abs(h.vy); }
+
+  // Occasionally nudge direction so it doesn't travel in perfectly straight lines
+  if (Math.random() < 0.002 * dt) {
+    const spd = Math.hypot(h.vx, h.vy);
+    const newAngle = Math.atan2(h.vy, h.vx) + (Math.random() - 0.5) * 0.6;
+    h.vx = Math.cos(newAngle) * spd;
+    h.vy = Math.sin(newAngle) * spd;
+  }
+
+  const sz = h.size;
+  // Face the direction of travel
+  const facingRight = h.vx >= 0;
+
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  ctx.scale(canvasScale, canvasScale);
+  if (!facingRight) ctx.scale(-1, 1);  // flip to face left when moving left
+  ctx.globalAlpha = h.alpha;
+
+  // ── Shadow ──
+  ctx.beginPath(); ctx.ellipse(sz*.1, sz*.72, sz*.8, sz*.1, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,.1)'; ctx.fill();
+
+  // ── Flippers ──────────────────────────────────────────────────────────────
+  // Honu swims horizontally, head at +x. Shell is ellipse(0,0, sz*.74, sz*.58).
+  // FRONT flippers: long paddles rooted at top and bottom of the shell's front
+  //   half, extending outward (up/down). Like wings when seen from the side.
+  // REAR flippers: small, stubby, at the back corners of the shell.
+  const ff = Math.sin(h.flipFin) * .3;
+
+  const fg1 = ctx.createLinearGradient(0, 0, 0, sz);
+  fg1.addColorStop(0, '#8acc98'); fg1.addColorStop(0.5, '#5aaa6e'); fg1.addColorStop(1, '#2e6040');
+
+  // ── Rear flippers (small, drawn BEHIND shell) ──
+  // Top-rear: root at (-sz*.5, -sz*.38), stub upward-backward
+  ctx.save();
+  ctx.translate(-sz*.5, -sz*.36);
+  ctx.rotate(ff * 0.4);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-sz*.1, -sz*.12, -sz*.3, -sz*.22, -sz*.38, -sz*.16);
+  ctx.bezierCurveTo(-sz*.32, -sz*.04, -sz*.14, sz*.04, 0, 0);
+  ctx.fillStyle = fg1; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  // Bottom-rear: root at (-sz*.5, sz*.38), stub downward-backward
+  ctx.save();
+  ctx.translate(-sz*.5, sz*.36);
+  ctx.rotate(-ff * 0.4);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(-sz*.1, sz*.12, -sz*.3, sz*.22, -sz*.38, sz*.16);
+  ctx.bezierCurveTo(-sz*.32, sz*.04, -sz*.14, -sz*.04, 0, 0);
+  ctx.fillStyle = fg1; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+
+  // ── Shell ──────────────────────────────────────────────────────────────────
+  const sg = ctx.createRadialGradient(-sz*.2,-sz*.2, sz*.05, 0, 0, sz*.8);
+  sg.addColorStop(0,'#88cc94');
+  sg.addColorStop(0.4,'#5aaa6e');
+  sg.addColorStop(0.8,'#3a8050');
+  sg.addColorStop(1,'#1e5530');
+  ctx.beginPath(); ctx.ellipse(0, 0, sz*.74, sz*.58, 0, 0, Math.PI*2);
+  ctx.fillStyle=sg; ctx.fill();
+  ctx.strokeStyle='#1e5530'; ctx.lineWidth=1.5; ctx.stroke();
+
+  // Shell scute pattern — softer
+  ctx.strokeStyle='rgba(0,0,0,.2)'; ctx.lineWidth=1.2;
+  [[0,0,sz*.34,sz*.28],[sz*.3,-sz*.17,sz*.22,sz*.18],[-sz*.3,-sz*.17,sz*.22,sz*.18],
+   [sz*.3,sz*.17,sz*.2,sz*.17],[-sz*.3,sz*.17,sz*.2,sz*.17]].forEach(([x,y,a,b])=>{
+    ctx.beginPath(); ctx.ellipse(x,y,a,b,0,0,Math.PI*2); ctx.stroke();
+  });
+  // Shell highlight — domed look
+  ctx.beginPath(); ctx.ellipse(-sz*.2,-sz*.2, sz*.28, sz*.18, Math.PI/5, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.18)'; ctx.fill();
+
+  // ── Front flippers (large, ABOVE and BELOW shell at the front half) ──────
+  // Top flipper: narrow boomerang — thin at root and tip, swept back
+  ctx.save();
+  ctx.translate(sz*.1, -sz*.55);
+  ctx.rotate(ff);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  // Leading edge: sweeps out and forward to the tip
+  ctx.bezierCurveTo(sz*.1, -sz*.18, sz*.35, -sz*.52, sz*.52, -sz*.58);
+  // Tip
+  ctx.bezierCurveTo(sz*.62, -sz*.6, sz*.68, -sz*.52, sz*.64, -sz*.42);
+  // Trailing edge: curves back narrowly to the root
+  ctx.bezierCurveTo(sz*.55, -sz*.22, sz*.18, -sz*.06, 0, 0);
+  ctx.fillStyle = fg1; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.restore();
+
+  // Bottom flipper: mirror of top
+  ctx.save();
+  ctx.translate(sz*.1, sz*.55);
+  ctx.rotate(-ff);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(sz*.1, sz*.18, sz*.35, sz*.52, sz*.52, sz*.58);
+  ctx.bezierCurveTo(sz*.62, sz*.6, sz*.68, sz*.52, sz*.64, sz*.42);
+  ctx.bezierCurveTo(sz*.55, sz*.22, sz*.18, sz*.06, 0, 0);
+  ctx.fillStyle = fg1; ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.restore();
+
+  // ── Neck ──
+  ctx.beginPath(); ctx.ellipse(sz*.6, sz*.02, sz*.24, sz*.2, -.15, 0, Math.PI*2);
+  ctx.fillStyle='#6ab87a'; ctx.fill();
+  ctx.strokeStyle='#2a6040'; ctx.lineWidth=1; ctx.stroke();
+
+  // ── Head — big and round for cuteness ──
+  ctx.beginPath(); ctx.ellipse(sz*.82, sz*.01, sz*.24, sz*.22, 0, 0, Math.PI*2);
+  ctx.fillStyle='#72c080'; ctx.fill();
+  ctx.strokeStyle='#2a6040'; ctx.lineWidth=1; ctx.stroke();
+
+  // ── Cheeks — rosy blush ──
+  ctx.beginPath(); ctx.ellipse(sz*.78, sz*.1, sz*.1, sz*.07, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,160,160,.35)'; ctx.fill();
+
+  // ── Eyes — large, expressive, with eyelid and catchlight ──
+  const ex = sz*.82, ey = -sz*.06;
+  // Eyelid / brow shadow
+  ctx.beginPath(); ctx.ellipse(ex, ey-sz*.02, sz*.115, sz*.09, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(30,80,40,0.35)'; ctx.fill();
+  // White sclera
+  ctx.beginPath(); ctx.ellipse(ex, ey, sz*.1, sz*.1, 0, 0, Math.PI*2);
+  ctx.fillStyle='#f0faee'; ctx.fill();
+  // Iris — warm green-brown
+  ctx.beginPath(); ctx.ellipse(ex+sz*.01, ey, sz*.065, sz*.065, 0, 0, Math.PI*2);
+  ctx.fillStyle='#4a7035'; ctx.fill();
+  // Pupil
+  ctx.beginPath(); ctx.ellipse(ex+sz*.012, ey, sz*.038, sz*.042, 0, 0, Math.PI*2);
+  ctx.fillStyle='#0a120a'; ctx.fill();
+  // Main catchlight
+  ctx.beginPath(); ctx.ellipse(ex+sz*.03, ey-sz*.03, sz*.022, sz*.022, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.95)'; ctx.fill();
+  // Small secondary catchlight
+  ctx.beginPath(); ctx.ellipse(ex+sz*.015, ey+sz*.018, sz*.01, sz*.01, 0, 0, Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.6)'; ctx.fill();
+  // Eyelid top arc (half-lid for sleepy cuteness)
+  ctx.beginPath(); ctx.arc(ex, ey, sz*.1, Math.PI*1.1, Math.PI*2.0);
+  ctx.fillStyle='rgba(30,80,40,0.25)'; ctx.fill();
+
+  // ── Smile ──
+  ctx.beginPath();
+  ctx.arc(sz*.9, sz*.08, sz*.08, 0.1, Math.PI - 0.1);
+  ctx.strokeStyle='rgba(20,70,30,.55)'; ctx.lineWidth=sz*.025; ctx.lineCap='round'; ctx.stroke();
+
+  // ── Nostril dots ──
+  [sz*.96, sz*1.01].forEach(nx => {
+    ctx.beginPath(); ctx.arc(nx, sz*.02, sz*.018, 0, Math.PI*2);
+    ctx.fillStyle='rgba(20,70,30,.35)'; ctx.fill();
+  });
+
+  // ── Label — un-flip scale so text always reads left-to-right ──
+  if (settings.labels) {
+    ctx.save();
+    if (!facingRight) ctx.scale(-1, 1);
+    ctx.font=`bold 11px Georgia`; ctx.textAlign='center';
+    ctx.fillStyle='rgba(0,10,30,0.4)'; ctx.fillText('Honu',1,-sz*.8);
+    ctx.fillStyle='rgba(255,215,60,.95)'; ctx.fillText('Honu',0,-sz*.82);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+// ── Draw: net cursor ──────────────────────────────────────────────────────────
+// ── Tap bubble burst (shows on a missed tap) ──────────────────────────────────
+function spawnTapBubbles(mx, my) {
+  const count = 9 + Math.floor(Math.random() * 5);
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.random() * Math.PI * 2);
+    const speed = 0.8 + Math.random() * 2.2;
+    tapBubbles.push({
+      x: mx + (Math.random() - 0.5) * 14,
+      y: my + (Math.random() - 0.5) * 14,
+      vx: Math.cos(angle) * speed * 0.4,
+      vy: Math.sin(angle) * speed - 1.2,  // bias upward like real bubbles
+      r: 2 + Math.random() * 4,
+      alpha: 0.75 + Math.random() * 0.25,
+      life: 1.0,
+      decay: 0.025 + Math.random() * 0.03
+    });
+  }
+}
+
+function drawTapBubbles() {
+  for (let i = tapBubbles.length - 1; i >= 0; i--) {
+    const b = tapBubbles[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.vy += 0.04 * dt;   // slight gravity
+    b.vx *= Math.pow(0.97, dt);
+    b.life -= b.decay * dt;
+    if (b.life <= 0) { tapBubbles.splice(i, 1); continue; }
+
+    const a = b.alpha * b.life;
+    ctx.save();
+    // bubble body with refraction highlight
+    const bg = ctx.createRadialGradient(
+      b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.05,
+      b.x, b.y, b.r
+    );
+    bg.addColorStop(0, `rgba(220,240,255,${a * 0.7})`);
+    bg.addColorStop(0.6, `rgba(140,200,255,${a * 0.08})`);
+    bg.addColorStop(1, `rgba(80,160,220,${a * 0.5})`);
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = `rgba(180,230,255,${a * 0.6})`;
+    ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawNet(mx, my) {
+  const r = netAnimating ? Math.max(8,40-netAnim*32) : 38;
+  const alpha = netAnimating ? Math.max(.1,.9-netAnim*.7) : .85;
+  ctx.save(); ctx.globalAlpha=alpha;
+  const rg=ctx.createRadialGradient(mx,my,r-3,mx,my,r+3);
+  rg.addColorStop(0,'rgba(210,180,100,.6)'); rg.addColorStop(.5,'rgba(200,165,85,1)'); rg.addColorStop(1,'rgba(160,130,60,.6)');
+  ctx.beginPath(); ctx.arc(mx,my,r,0,Math.PI*2); ctx.strokeStyle=rg; ctx.lineWidth=3; ctx.stroke();
+  ctx.strokeStyle='rgba(200,175,110,.75)'; ctx.lineWidth=1;
+  const lines=6;
+  for (let i=0; i<=lines; i++) {
+    const x=mx-r+(2*r/lines)*i;
+    ctx.beginPath(); ctx.moveTo(x,my-Math.sqrt(Math.max(0,r*r-(x-mx)*(x-mx)))); ctx.lineTo(x,my+Math.sqrt(Math.max(0,r*r-(x-mx)*(x-mx)))); ctx.stroke();
+  }
+  for (let i=0; i<=lines; i++) {
+    const y=my-r+(2*r/lines)*i, hl=Math.sqrt(Math.max(0,r*r-(y-my)*(y-my)));
+    ctx.beginPath(); ctx.moveTo(mx-hl,y); ctx.lineTo(mx+hl,y); ctx.stroke();
+  }
+  ctx.strokeStyle='rgba(160,120,60,.9)'; ctx.lineWidth=3.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(mx+r*.68,my-r*.68); ctx.quadraticCurveTo(mx+r*1.1,my-r*1.0,mx+r*1.55,my-r*1.55); ctx.stroke();
+  ctx.restore();
+}
+
+
+function checkClick(mx, my) {
+  if (!gameRunning || gamePaused) return;
+
+  // Pāpaʻi (crab) — tap to restore a life!
+  for (let i = crabs.length - 1; i >= 0; i--) {
+    const c = crabs[i];
+    if (!c.alive) continue;
+    if (Math.hypot(mx - c.x, my - c.y) < c.size * canvasScale * 1.6) {
+      c.alive = false;
+      triggerNet();
+      if (lives < 3) {
+        lives++;
+        renderLives();
+        showEventBanner('❤️ Pāpaʻi! +1 life restored!', '#4ade80');
+      } else {
+        showEventBanner('❤️ Pāpaʻi! Reef is grateful!', '#4ade80');
+      }
+      crabCooldown = CRAB_INTERVAL + Math.random() * 600;
+      return;
+    }
+  }
+
+  // Honus — leave them be
+  for (const h of honus) {
+    if (Math.hypot(mx - h.x, my - h.y) < h.size * canvasScale * 0.9) {
+      showCreatureWarning('honu'); triggerNet(); return;
+    }
+  }
+  // Heʻe — leave them be
+  for (const h of hees) {
+    if (Math.hypot(mx - h.x, my - h.y) < h.size * canvasScale * 1.4) {
+      showCreatureWarning('hee'); triggerNet(); return;
+    }
+  }
+  // Manō — leave them be
+  for (const m of manos) {
+    if (Math.hypot(mx - m.x, my - m.y) < m.size * canvasScale * 0.85) {
+      showCreatureWarning('mano'); triggerNet(); return;
+    }
+  }
+  // Pololia (jellyfish) — leave them be
+  for (const j of jellies) {
+    if (Math.hypot(mx - j.x, my - j.y) < j.size * canvasScale * 1.1) {
+      showCreatureWarning('jelly'); triggerNet(); return;
+    }
+  }
+  // Hāhālua — leave them be
+  for (const m of hahaluas) {
+    if (Math.hypot(mx - m.x, my - m.y) < m.size * canvasScale * 0.7) {
+      showCreatureWarning('hahalua'); triggerNet(); return;
+    }
+  }
+  // Naiʻa — leave them be
+  for (const n of naias) {
+    if (n.arcPhase < 0) continue; // not visible
+    if (Math.hypot(mx - n.x, my - n.y) < n.size * canvasScale * 0.8) {
+      showCreatureWarning('naia'); triggerNet(); return;
+    }
+  }
+
+  // Check fish (top to bottom in draw order)
+  for (let i = fish.length - 1; i >= 0; i--) {
+    const f = fish[i];
+    if (f.caught) continue;
+    const type = SPECIES[f.type];
+    const d = Math.hypot(mx - f.x, my - f.y);
+    if (d < type.size * canvasScale * 1.1) {
+      triggerNet();
+      if (type.invasive) catchInvasive(f, i);
+      else catchNative(f, i);
+      return;
+    }
+  }
+  // Nothing hit — missed tap: bubble burst
+  triggerNet();
+  spawnTapBubbles(mx, my);
+}
+
+function triggerNet() {
+  netAnimating = true;
+  netAnim = 0;
+}
+
+let catchToastTimeout;
+function showCatchToast(type, invasive) {
+  if (!settings.toast) return;
+  const toast = document.getElementById('catch-toast');
+  const nameEl = document.getElementById('ct-name');
+  const factEl = document.getElementById('ct-fact');
+  nameEl.style.color = invasive ? '#f87171' : '#4ade80';
+  nameEl.textContent = (invasive ? '🎣 Caught: ' : '🛡 Native fish: ') + type.hawaiian;
+  factEl.textContent = type.fact;
+  toast.classList.add('show');
+  clearTimeout(catchToastTimeout);
+  catchToastTimeout = setTimeout(() => toast.classList.remove('show'), 4000);
+}
+
+function catchInvasive(f, idx) {
+  f.caught = true;
+  const prevLevel = Math.floor(score / 10);
+  score++;
+  // Update session best
+  if (score > best) best = score;
+  // Update all-time top score and persist it
+  if (score > topScore) {
+    topScore = score;
+    localStorage.setItem(TOP_SCORE_KEY, topScore);
+  }
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('bestDisplay').textContent = 'Best: ' + best;
+
+  // Check for camouflage round trigger
+  checkCamoTrigger(score);
+
+  // Update speed level display
+  const level = Math.floor(score / 10);
+  document.getElementById('levelDisplay').textContent = level + 1;
+  const toNext = 10 - (score % 10);
+  document.getElementById('nextLevelDisplay').textContent =
+    level >= 12 ? 'Max speed!' : `Next: ${toNext} more`;
+
+  // Show speed-up flash and sync new creatures when level increases
+  if (level > prevLevel) {
+    const sf = document.getElementById('speedup-flash');
+    sf.style.opacity = '1';
+    setTimeout(() => sf.style.opacity = '0', 1800);
+    syncCreaturesToLevel();
+    syncNativeFishToLevel();
+  }
+
+  const flash = document.getElementById('score-flash');
+  flash.classList.add('show');
+  setTimeout(() => flash.classList.remove('show'), 600);
+
+  showCatchToast(SPECIES[f.type], true);
+
+  // fade out and remove
+  const fadeInterval = setInterval(() => {
+    f.alpha -= 0.05;
+    if (f.alpha <= 0) {
+      fish.splice(idx, 1);
+      clearInterval(fadeInterval);
+      const inv = ['roi','tape','toau'];
+      setTimeout(() => spawnOneFish(inv[Math.floor(Math.random() * 3)]), 2000);
+    }
+  }, 30);
+}
+
+function catchNative(f, idx) {
+  f.caught = true;
+  pendingFish = f;
+  pendingIdx = idx;
+  showCatchToast(SPECIES[f.type], false);
+  showModal('native-caught', f, idx);
+}
+
+function releaseNative() {
+  if (pendingFish) pendingFish.caught = false;
+  hideModal();
+}
+
+function keepNative() {
+  if (pendingFish && pendingIdx !== null) {
+    const wasSchool = pendingFish.schoolMember;
+    fish.splice(pendingIdx, 1);
+    score = Math.max(0, score - 1);
+    document.getElementById('scoreDisplay').textContent = score;
+    const native = Object.keys(SPECIES).filter(k => !SPECIES[k].invasive);
+    setTimeout(() => {
+      if (wasSchool) spawnNenueSchool();
+      else spawnOneFish(native[Math.floor(Math.random() * native.length)]);
+    }, 2500);
+  }
+  hideModal();
+}
+
+function showModal(kind, f) {
+  const modal = document.getElementById('modal');
+  const card = document.getElementById('modalCard');
+  const type = SPECIES[f.type];
+
+  card.innerHTML = `
+    <h2>Oh no! 🎣</h2>
+    <p class="fish-name">${type.hawaiian}</p>
+    <p class="fish-fact">${type.fact}</p>
+    <p>This is a <strong style="color:#4ade80">native fish</strong>! It belongs in the reef.<br>Would you like to throw it back?</p>
+    <button class="btn btn-green" onclick="releaseNative()">🌊 Throw it back!</button>
+    <button class="btn btn-warning" onclick="keepNative()">Keep it (lose a point)</button>
+  `;
+  modal.classList.remove('hidden');
+}
+
+function hideModal() {
+  document.getElementById('modal').classList.add('hidden');
+  pendingFish = null;
+  pendingIdx = null;
+}
+
+let creatureWarnTimeout;
+function showCreatureWarning(type) {
+  const msgs = {
+    honu:    '🐢 That\'s a Honu! Leave it be!',
+    hee:     '🐙 That\'s a Heʻe! Don\'t catch it!',
+    mano:    '🦈 That\'s a Manō! Watch out!',
+    jelly:   '🪼 That\'s a Pololia! Don\'t touch it!',
+    hahalua: '🐟 That\'s a Hāhālua! Let it glide!',
+    naia:    '🐬 That\'s a Naiʻa! Leave it be!',
+  };
+  const el = document.getElementById('honu-warning');
+  el.textContent = msgs[type] || '⚠️ Leave it!';
+  el.style.opacity = '1';
+  clearTimeout(creatureWarnTimeout);
+  creatureWarnTimeout = setTimeout(() => { el.style.opacity = '0'; }, 2500);
+}
+
+let lastTime = 0;
+// dt is a multiplier: 1.0 = exactly 60fps, 0.5 = 120fps, 2.0 = 30fps.
+// All movement values are tuned for 60fps; multiply by dt to stay consistent.
+let dt = 1;
+function gameLoop(ts) {
+  gt = ts || 0;
+  dt = lastTime ? Math.min((gt - lastTime) / (1000 / 60), 3) : 1;
+  lastTime = gt;
+
+  // Don't update anything while paused — just keep the RAF alive
+  if (!gamePaused) {
+    if (netAnimating) {
+      netAnim += 0.07 * dt;
+      if (netAnim >= 1) { netAnimating = false; netAnim = 0; }
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    drawWater();
+    drawFloor();
+    drawDepthZone();
+    drawSeaweeds();
+    corals.forEach(c => drawCoral(c));
+    drawBubbles();
+    drawTapBubbles();
+    fish.forEach(f => { if (!f.caught || f.alpha > 0) drawFish(f); });
+    honus.forEach(h => drawHonu(h));
+    hees.forEach(h => drawHee(h));
+    manos.forEach(m => drawMano(m));
+    jellies.forEach(j => drawJelly(j));
+    hahaluas.forEach(m => drawHahalua(m));
+    naias.forEach(n => drawNaia(n));
+    // Crab spawning timer
+    if (gameRunning && !gamePaused) {
+      crabCooldown -= dt;
+      if (crabCooldown <= 0 && crabs.length === 0) {
+        spawnCrab();
+        crabCooldown = CRAB_INTERVAL + Math.random() * 600;
+      }
+    }
+    crabs = crabs.filter(c => c.alive);
+    crabs.forEach(c => drawCrab(c));
+    drawNet(mouseX, mouseY);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ── Pause / resume / restart / quit ──────────────────────────────────────────
+function pauseGame() {
+  if (!gameRunning || gamePaused) return;
+  gamePaused = true;
+  document.getElementById('pause-title').textContent = '⏸ Paused';
+  document.getElementById('resume-btn').style.display = 'block';
+  document.getElementById('pause-score').textContent = score;
+  document.getElementById('pause-lives').textContent =
+    '🐠'.repeat(lives) + '🩶'.repeat(Math.max(0, 3 - lives));
+  document.getElementById('pause-top').textContent = topScore;
+  document.getElementById('pause-screen').classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (!gamePaused) return;
+  gamePaused = false;
+  document.getElementById('pause-screen').classList.add('hidden');
+}
+
+function restartGame() {
+  gamePaused = false;
+  document.getElementById('pause-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  startGame();
+}
+
+function quitToTitle() {
+  gamePaused = false;
+  gameRunning = false;
+  score = 0; best = 0;
+  fish = []; honus = []; hees = []; manos = [];
+  crabs = []; jellies = []; hahaluas = []; naias = [];
+  document.getElementById('pause-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('howto-screen').classList.add('hidden');
+  document.getElementById('settings-screen').classList.add('hidden');
+  document.getElementById('pause-btn').classList.remove('visible');
+  document.getElementById('settings-btn').classList.remove('visible');
+  document.getElementById('title-top-display').textContent = topScore;
+  document.getElementById('title-screen').style.display = 'flex';
+}
+
+function startGame() {
+  document.getElementById('title-top-display').textContent = topScore;
+  document.getElementById('title-screen').style.display = 'none';
+  document.getElementById('howto-screen').classList.add('hidden');
+  document.getElementById('settings-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('pause-btn').classList.add('visible');
+  document.getElementById('settings-btn').classList.add('visible');
+  gameRunning = true;
+  gamePaused = false;
+  camoActive = false;
+  clearTimeout(camoTimeout);
+  score = 0; best = 0;
+  lives = 3; escapedCount = 0;
+  honus = []; hees = []; manos = []; tapBubbles = [];
+  crabs = []; jellies = []; hahaluas = []; naias = [];
+  crabCooldown = CRAB_INTERVAL * 0.4; // first crab appears sooner
+  prevCreatureCounts = { honus: 0, hees: 0, manos: 0, jellies: 0, hahaluas: 0, naias: 0 };
+  prevNativeLevel = 0;
+  document.getElementById('scoreDisplay').textContent = '0';
+  document.getElementById('bestDisplay').textContent = 'Best: 0';
+  document.getElementById('levelDisplay').textContent = '1';
+  document.getElementById('nextLevelDisplay').textContent = 'Next: 10 fish';
+  renderLives();
+  initScene();
+  spawnFish(14);
+  syncCreaturesToLevel();
+}
+
+// expose functions called from HTML onclick
+window.startGame = startGame;
+window.pauseGame = pauseGame;
+window.resumeGame = resumeGame;
+window.restartGame = restartGame;
+window.quitToTitle = quitToTitle;
+window.releaseNative = releaseNative;
+window.keepNative = keepNative;
+window.showHowToPlay = showHowToPlay;
+window.hideHowToPlay = hideHowToPlay;
+window.openSettings = openSettings;
+window.closeSettings = closeSettings;
+window.applySetting = applySetting;
+
+function showHowToPlay() {
+  document.getElementById('howto-screen').classList.remove('hidden');
+}
+function hideHowToPlay() {
+  document.getElementById('howto-screen').classList.add('hidden');
+  document.getElementById('settings-screen').classList.add('hidden');
+}
+
+// mouse controls
+canvas.addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+canvas.addEventListener('click', e => checkClick(e.clientX, e.clientY));
+
+// touch controls (for tablets/phones)
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  mouseX = touch.clientX;
+  mouseY = touch.clientY;
+  checkClick(touch.clientX, touch.clientY);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  // Use first active touch to move the net cursor
+  if (e.touches.length > 0) {
+    mouseX = e.touches[0].clientX;
+    mouseY = e.touches[0].clientY;
+  }
+}, { passive: false });
+
+// Park the net cursor off-screen when finger lifts or touch is interrupted
+// (prevents the net getting stuck at last position on iPad)
+function parkCursor() { mouseX = -300; mouseY = -300; }
+canvas.addEventListener('touchend',    parkCursor, { passive: true });
+canvas.addEventListener('touchcancel', parkCursor, { passive: true });
+
+// kick off
+initScene();
+document.getElementById('title-top-display').textContent = topScore;
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
